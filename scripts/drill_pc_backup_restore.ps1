@@ -9,7 +9,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-. "$PSScriptRoot/pull_staging_backup.ps1"
+. "$PSScriptRoot/pull_staging_backup.ps1" -ResticExe $ResticExe -BackupRoot $BackupRoot
 
 function Invoke-DrillDocker {
     param([string[]]$Arguments)

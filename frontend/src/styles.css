@@ -1702,6 +1702,59 @@ textarea {
   }
 }
 
+/* Document editing follows the product's document workflow. */
+.document-workspace { display: grid; gap: 12px; min-width: 0; }
+.document-heading { display: flex; align-items: end; justify-content: space-between; min-width: 0; }
+.document-back { color: #687c81; font-size: 12px; text-decoration: none; }
+.document-back:hover { color: #244e5e; text-decoration: underline; }
+.document-heading h1 { margin: 7px 0 6px; color: #253944; font-size: 22px; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+.document-heading-meta { display: flex; align-items: center; gap: 8px; color: #7e8b8c; font-size: 12px; }
+.document-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; padding: 10px 12px; background: #fff; border: 1px solid #d8ded9; border-radius: 5px; }
+.document-actions .button { min-width: 76px; }
+.document-more-actions { position: relative; margin-left: auto; }
+.document-more-actions summary { display: inline-flex; align-items: center; justify-content: center; list-style: none; cursor: pointer; }
+.document-more-actions summary::-webkit-details-marker { display: none; }
+.document-more-menu { position: absolute; top: calc(100% + 5px); right: 0; z-index: 10; display: grid; gap: 4px; width: 190px; padding: 6px; background: #fff; border: 1px solid #cfd8d2; border-radius: 5px; box-shadow: 0 8px 24px #1d35331c; }
+.document-more-menu .button { width: 100%; text-align: left; border: 0; }
+.document-section { overflow: visible; min-width: 0; }
+.document-section > h2, .document-section-title { margin: 0; padding: 13px 16px 11px; border-bottom: 1px solid #e2e7e2; }
+.document-section > h2, .document-section-title h2 { color: #354a53; font-size: 14px; font-weight: 650; }
+.document-section-title { display: flex; align-items: center; gap: 8px; }
+.document-section-title h2 { margin: 0; }
+.document-section-title span { min-width: 20px; padding: 2px 5px; border-radius: 10px; background: #edf2ed; color: #59706f; text-align: center; font-size: 11px; }
+.document-header-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 16px; padding: 16px; }
+.document-header-grid .field { min-width: 0; }
+.document-header-grid .field label { color: #607277; font-size: 12px; }
+.document-header-grid .field input, .document-header-grid .field select { width: 100%; }
+.document-note { grid-column: span 2; }
+.document-line-entry { grid-template-columns: 1.2fr 2fr repeat(3, minmax(90px, 1fr)); gap: 10px; padding: 14px 16px; background: #fafbf9; }
+.document-line-entry .field { min-width: 0; }
+.document-line-entry .field input, .document-line-entry .field select, .document-line-entry .field button { width: 100%; }
+.document-line-entry .field label { color: #607277; font-size: 12px; }
+.document-lines-section > .panel { border: 0; border-radius: 0; border-top: 1px solid #e1e7e1; }
+.document-lines-section > .panel .toolbar { margin: 0; padding: 10px 16px; }
+.document-lines-section .data-table th, .document-lines-section .data-table td { padding: 10px 14px; }
+.document-lines-section .data-table th:first-child, .document-lines-section .data-table td:first-child { width: 38%; }
+.document-total-bar { display: flex; align-items: baseline; justify-content: flex-end; gap: 12px; padding: 13px 16px; border-top: 1px solid #dce4dc; background: #f8faf7; color: #667a7a; font-size: 12px; }
+.document-total-bar strong { color: #253944; font-size: 19px; font-weight: 700; }
+.document-total-bar small { margin-left: 10px; color: #687a7d; }
+
+@media (max-width: 1100px) {
+  .document-header-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .document-line-entry { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 650px) {
+  .document-heading h1 { font-size: 19px; }
+  .document-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .document-actions .button, .document-more-actions { width: 100%; }
+  .document-more-actions { margin-left: 0; }
+  .document-header-grid, .document-line-entry { grid-template-columns: 1fr; }
+  .document-note { grid-column: auto; }
+  .document-total-bar { flex-wrap: wrap; }
+  .document-total-bar small { width: 100%; margin: 0; text-align: right; }
+}
+
 @media (min-width: 821px) and (max-width: 1180px) {
   .dashboard-summary-grid {
     grid-template-columns: repeat(3, minmax(130px, 1fr));

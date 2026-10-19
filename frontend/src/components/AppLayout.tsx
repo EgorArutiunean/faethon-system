@@ -12,27 +12,27 @@ import { useI18n } from "../i18n";
 
 const sections = [
   { id: "home", labelKey: "sectionHome", icon: Home },
-  { id: "sales", labelKey: "sectionSales", icon: ClipboardList },
+  { id: "documents", labelKey: "sectionSales", icon: ClipboardList },
   { id: "catalog", labelKey: "sectionCatalog", icon: Package },
   { id: "warehouse", labelKey: "sectionWarehouse", icon: Boxes },
   { id: "finance", labelKey: "sectionFinance", icon: WalletCards },
   { id: "reports", labelKey: "sectionReports", icon: BarChart3 },
-  { id: "settings", labelKey: "sectionSettings", icon: Settings }
+  { id: "system", labelKey: "sectionSettings", icon: Settings }
 ] as const;
 
 const nav = [
   { to: "/", labelKey: "dashboard", icon: Home, section: "home" },
-  { to: "/documents", labelKey: "documents", icon: ClipboardList, permission: "documents.read", section: "sales" },
-  { to: "/partners", labelKey: "partners", icon: Users, permission: "partners.read", section: "sales" },
+  { to: "/documents", labelKey: "documents", icon: ClipboardList, permission: "documents.read", section: "documents" },
+  { to: "/partners", labelKey: "partners", icon: Users, permission: "partners.read", section: "catalog" },
   { to: "/products", labelKey: "products", icon: Package, permission: "products.read", section: "catalog" },
-  { to: "/warehouses", labelKey: "warehouses", icon: Building2, permission: "warehouses.read", section: "catalog" },
+  { to: "/warehouses", labelKey: "warehouses", icon: Building2, permission: "warehouses.read", section: "warehouse" },
   { to: "/stock", labelKey: "stock", icon: Boxes, permission: "stock.read", section: "warehouse" },
   { to: "/logistics", labelKey: "logistics", icon: Truck, permission: "logistics.read", section: "warehouse" },
   { to: "/payments", labelKey: "payments", icon: WalletCards, permission: "payments.read", section: "finance" },
   { to: "/cash", labelKey: "cash", icon: CircleDollarSign, permission: "cash.read", section: "finance" },
   { to: "/reports", labelKey: "reports", icon: BarChart3, permission: "reports.read", section: "reports" },
-  { to: "/audit", labelKey: "auditLog", icon: History, permission: "audit.read", section: "reports" },
-  { to: "/settings", labelKey: "settings", icon: Settings, permission: "settings.manage", section: "settings" }
+  { to: "/audit", labelKey: "auditLog", icon: History, permission: "audit.read", section: "system" },
+  { to: "/settings", labelKey: "settings", icon: Settings, permission: "settings.manage", section: "system" }
 ];
 
 type SidebarMode = "expanded" | "collapsed" | "hidden";

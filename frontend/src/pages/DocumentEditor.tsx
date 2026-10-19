@@ -467,19 +467,29 @@ export function DocumentEditor() {
   const readOnlyReason = isPosted && !correctionMode ? t("documentPostedReadOnly") : isCancelled ? t("documentCancelledReadOnly") : "";
 
   return (
-    <div style={{ display: "grid", gap: 10 }}>
-      <div className="toolbar">
-        <h1 style={{ fontSize: 20, margin: "0 12px 0 0" }}>{t("documentEditorTitle")} #{documentId}</h1>
-        <Link className="button" to="/documents">{t("backToDocuments")}</Link>
+    <div className="document-workspace">
+      <div className="document-heading">
+        <div>
+          <Link className="document-back" to="/documents">← {t("backToDocuments")}</Link>
+          <h1>{formatCode(header.document_type, t)} {header.number || `#${documentId}`}</h1>
+          <div className="document-heading-meta"><StatusBadge status={document?.status} label={formatCode(document?.status, t)} />{document?.posting_version ? <span data-testid="document-posting-version">v{document.posting_version}</span> : null}</div>
+        </div>
+      </div>
+      <div className="document-actions" aria-label={t("actions")}>
         <button className="button" title={!can("documents.update") ? t("noPermission") : ""} disabled={!can("documents.update") || !isDraft} onClick={saveHeader}>{t("save")}</button>
         <button data-testid="document-post" className="button primary" title={!can("documents.post") ? t("noPermission") : ""} disabled={!can("documents.post") || !isDraft} onClick={post}>{t("post")}</button>
         {isPosted && !correctionMode ? <button data-testid="document-correction-start" className="button primary" title={!can("documents.update") || !can("documents.post") ? t("noPermission") : ""} disabled={!can("documents.update") || !can("documents.post")} onClick={beginCorrection}>{t("correctDocument")}</button> : null}
         {correctionMode ? <button data-testid="document-correction-apply" className="button primary" onClick={applyCorrection}>{t("applyCorrection")}</button> : null}
         {correctionMode ? <button className="button" onClick={discardCorrection}>{t("discardCorrection")}</button> : null}
-        <button className="button" title={!can("documents.cancel") ? t("noPermission") : ""} disabled={!can("documents.cancel") || !isPosted || correctionMode} onClick={cancel}>{t("cancel")}</button>
-        <button className="button" title={!can("documents.delete") ? t("noPermission") : ""} disabled={!can("documents.delete") || !isDraft} onClick={deleteDraft}>{t("deleteDraft")}</button>
         <button className="button" title={!can("documents.read") ? t("noPermission") : ""} disabled={!can("documents.read")} onClick={print}>{t("print")}</button>
-        <button className="button" title={!can("documents.read") ? t("noPermission") : ""} disabled={!can("documents.read")} onClick={downloadPdf}>{t("downloadPdf")}</button>
+        <details className="document-more-actions">
+          <summary className="button">{t("moreActions")}</summary>
+          <div className="document-more-menu">
+            <button className="button" title={!can("documents.read") ? t("noPermission") : ""} disabled={!can("documents.read")} onClick={downloadPdf}>{t("downloadPdf")}</button>
+            <button className="button" title={!can("documents.cancel") ? t("noPermission") : ""} disabled={!can("documents.cancel") || !isPosted || correctionMode} onClick={cancel}>{t("cancel")}</button>
+            <button className="button" title={!can("documents.delete") ? t("noPermission") : ""} disabled={!can("documents.delete") || !isDraft} onClick={deleteDraft}>{t("deleteDraft")}</button>
+          </div>
+        </details>
       </div>
       {error ? <div className="panel error-panel">{error}</div> : null}
       {readOnlyReason ? <div className="panel" style={{ padding: 10, color: "#52616f", fontSize: 13 }}>{readOnlyReason}</div> : null}
@@ -492,8 +502,9 @@ export function DocumentEditor() {
           <div style={{ gridColumn: "1 / -1", color: "#52616f", fontSize: 13 }}>{t("atomicCorrectionHint")}</div>
         </div>
       ) : null}
-      <div className="panel form-grid">
-        <div className="field"><label>{t("search")}: {t("partner")}</label><input value={partnerSearch} onChange={(event) => setPartnerSearch(event.target.value)} disabled={!isEditable} /></div>
+      <section className="document-section panel" aria-label={t("documentDetails")}>
+        <h2>{t("documentDetails")}</h2>
+        <div className="document-header-grid form-grid">
         <div className="field">
           <label>{t("type")}</label>
           <select
@@ -507,9 +518,9 @@ export function DocumentEditor() {
             <option value="transfer">{t("transfer")}</option>
           </select>
         </div>
-        <div className="field"><label>{t("status")}</label><div style={{ paddingTop: 5 }}><StatusBadge status={document?.status} label={formatCode(document?.status, t)} /> {document?.posting_version ? <span data-testid="document-posting-version">v{document.posting_version}</span> : null}</div></div>
         <div className="field"><label>{t("number")}</label><input value={header.number} onChange={(event) => setHeader({ ...header, number: event.target.value })} disabled={!isEditable} /></div>
         <div className="field"><label>{t("date")}</label><input type="date" value={header.document_date} onChange={(event) => setHeader({ ...header, document_date: event.target.value })} disabled={!isEditable} /></div>
+        {header.document_type !== "transfer" && header.document_type !== "adjustment" ? <div className="field"><label>{t("search")}: {t("partner")}</label><input value={partnerSearch} onChange={(event) => setPartnerSearch(event.target.value)} disabled={!isEditable} /></div> : null}
         <div className="field">
           <label>{header.document_type === "transfer" ? t("sourceWarehouse") : t("warehouse")}</label>
           <select value={header.warehouse_id} onChange={(event) => setHeader({ ...header, warehouse_id: event.target.value })} disabled={!isEditable}>
@@ -533,7 +544,6 @@ export function DocumentEditor() {
             {filteredPartners.map((partner) => <option key={partner.id} value={partner.id}>{partner.name} - {formatCode(partner.partner_type, t)}</option>)}
           </select>
         </div>
-        <div className="field"><label>{t("total")}</label><input value={formatMoney(displayedTotal)} readOnly /></div>
         {header.document_type === "incoming" ? (
           <>
             <div className="field">
@@ -543,16 +553,15 @@ export function DocumentEditor() {
               </select>
             </div>
             <div className="field"><label>{t("exchangeRate")}</label><input data-testid="document-exchange-rate" value={header.exchange_rate} onChange={(event) => setHeader({ ...header, exchange_rate: event.target.value })} disabled={!isEditable || header.currency_code === "RUB_PMR"} /></div>
-            <div className="field"><label>{t("foreignTotal")}</label><input value={`${formatMoney(displayedForeignTotal)} ${header.currency_code}`} readOnly /></div>
           </>
         ) : null}
-        <div className="field"><label>{t("note")}</label><input value={header.note} onChange={(event) => setHeader({ ...header, note: event.target.value })} disabled={!isEditable} /></div>
-        {!isEditable ? <div className="field"><label>{t("warehouse")}</label><input value={document?.warehouse_name ?? ""} readOnly /></div> : null}
-        {!isEditable ? <div className="field"><label>{t("destinationWarehouse")}</label><input value={document?.destination_warehouse_name ?? ""} readOnly /></div> : null}
-        {!isEditable ? <div className="field"><label>{t("partner")}</label><input value={document?.partner_name ?? ""} readOnly /></div> : null}
-      </div>
+        <div className="field document-note"><label>{t("note")}</label><input value={header.note} onChange={(event) => setHeader({ ...header, note: event.target.value })} disabled={!isEditable} /></div>
+        </div>
+      </section>
 
-      <div className="panel form-grid">
+      <section className="document-section document-lines-section panel" aria-label={t("documentLines")}>
+        <div className="document-section-title"><h2>{t("documentLines")}</h2><span>{displayedLines.length}</span></div>
+        <div className="document-line-entry form-grid">
         <div className="field">
           <label>{t("productSearch")}</label>
           <input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} disabled={!isEditable} />
@@ -570,7 +579,7 @@ export function DocumentEditor() {
         {isIncoming ? <div className="field"><label>{t("baseSum")}</label><input value={baseLineSum.toFixed(2)} readOnly /></div> : null}
         <div className="field"><label>{t("stockBalance")}</label><input value={stockBalance ?? ""} readOnly /></div>
         <div className="field"><label>&nbsp;</label><button data-testid="document-line-add" className="button primary" title={!can("documents.update") ? t("noPermission") : ""} disabled={!can("documents.update") || !isEditable} onClick={addLine}>{t(editingCorrectionLineId === null ? "addLine" : "saveLine")}</button></div>
-      </div>
+        </div>
       {salePriceReview ? (
         <div data-testid="sale-price-review" className="panel" style={{ padding: 10, color: salePriceReview.priceReviewRequired ? "#8b1e16" : "#6b5200", background: salePriceReview.priceReviewRequired ? "#fff1f0" : "#fffbea", borderColor: salePriceReview.priceReviewRequired ? "#e6a29c" : "#e8cf6a", fontSize: 13 }}>
           {salePriceReview.costChanged ? <div>{t(salePriceReview.direction === "first" ? "firstPurchaseCost" : salePriceReview.direction === "higher" ? "purchaseCostHigher" : "purchaseCostLower")} {salePriceReview.previousPurchaseCost !== null ? `${t("latestPurchaseCost")}: ${formatMoney(salePriceReview.previousPurchaseCost.toFixed(2))}; ` : ""}{t("newBasePurchasePrice")}: {formatMoney(salePriceReview.baseUnitCost.toFixed(2))}.</div> : null}
@@ -601,6 +610,11 @@ export function DocumentEditor() {
           }
         ]}
       />
+      <div className="document-total-bar">
+        <span>{t("total")}</span><strong>{formatMoney(displayedTotal)}</strong>
+        {isIncoming ? <small>{t("foreignTotal")}: {formatMoney(displayedForeignTotal)} {header.currency_code}</small> : null}
+      </div>
+      </section>
       {revisions.length ? (
         <div className="panel" style={{ padding: 12 }}>
           <h2 style={{ fontSize: 16, margin: "0 0 8px" }}>{t("documentHistory")}</h2>

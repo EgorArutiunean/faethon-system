@@ -283,6 +283,41 @@ test("M02: валютный приход показывает необходим
   await expect(page.getByText(/162\.00/)).toBeVisible();
 });
 
+test("M03: документ и навигация доступны на узком экране", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockManagerApi(page, {
+    document: {
+      id: 42,
+      document_type: "outgoing",
+      number: "OUT-000042",
+      document_date: "2026-07-24",
+      status: "draft",
+      partner_id: customer.id,
+      partner_name: customer.name,
+      warehouse_id: warehouse.id,
+      warehouse_name: warehouse.name,
+      destination_warehouse_id: null,
+      destination_warehouse_name: null,
+      total_amount: "500.00",
+      foreign_total_amount: null,
+      currency_code: "RUB_PMR",
+      exchange_rate: "1.000000",
+      note: null,
+      lines: [{ id: 1, document_id: 42, product_id: product.id, product_name: product.name, quantity: "5.000", price: "100.00", line_total: "500.00" }],
+    },
+  });
+  await loginAsManager(page);
+  await page.goto("/documents/42", { waitUntil: "domcontentloaded" });
+
+  await expect(page.getByRole("heading", { name: /OUT-000042/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Реквизиты документа" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Товары и суммы" })).toBeVisible();
+  await page.getByRole("button", { name: "Открыть меню" }).click();
+  await expect(page.getByRole("navigation", { name: "Команды раздела" }).getByRole("link", { name: "Документы" })).toBeVisible();
+  await page.getByRole("button", { name: "Закрыть меню" }).first().click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
 test("M04: нехватка остатка не проводит расходный документ", async ({ page }) => {
   let postAttempted = false;
   await mockManagerApi(page, {

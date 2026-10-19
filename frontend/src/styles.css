@@ -1959,6 +1959,24 @@ textarea {
   .document-draft-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+.page-heading { margin: 0 0 14px; padding-bottom: 12px; border-bottom: 1px solid #d8ded9; }
+.page-heading h1 { margin: 0; color: #253944; font-size: 23px; font-weight: 650; }
+.workspace-command-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.workspace-command-bar span { color: #62736f; font-size: 13px; }
+.workspace-form-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.document-unsaved { flex: 0 0 auto; padding: 5px 8px; border-radius: 4px; background: #fff2d6; color: #845b12; font-size: 12px; }
+.field [aria-invalid="true"] { border-color: #c85b52; box-shadow: 0 0 0 1px #c85b52; }
+.field-error { display: block; margin-top: 4px; color: #a53a31; font-size: 11px; }
+.table-sort-button { display: inline-flex; align-items: center; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; font-weight: 600; cursor: pointer; }
+.table-sort-button:focus-visible { outline: 2px solid #d69d2e; outline-offset: 3px; }
+.mobile-table-sort { display: none; }
+
+@media (max-width: 560px) {
+  .mobile-table-sort { display: flex; align-items: end; gap: 8px; padding: 10px; background: #f8faf7; }
+  .mobile-table-sort label { display: grid; gap: 4px; flex: 1; color: #607277; font-size: 12px; }
+  .mobile-table-sort select { width: 100%; height: 34px; border: 1px solid #bdc9c6; border-radius: 4px; background: #fff; color: #30434e; }
+}
+
 @media (max-width: 650px) {
   .document-registry-heading { align-items: stretch; flex-direction: column; }
   .document-registry-heading .button { width: 100%; }
@@ -1968,4 +1986,13 @@ textarea {
   .document-registry-filters select { min-width: 0; width: 100%; }
   .document-registry-filters .button { width: 100%; }
   .document-row-actions { flex-wrap: wrap; justify-content: flex-end; }
+  .logistics-line-table-wrap, .payment-allocation-table-wrap { overflow-x: visible; }
+  .logistics-line-table, .logistics-line-table tbody, .payment-allocation-table, .payment-allocation-table tbody { display: block; width: 100%; }
+  .logistics-line-table thead, .payment-allocation-table thead { display: none; }
+  .logistics-line-table tbody tr, .payment-allocation-table tbody tr { display: grid; gap: 3px; margin: 8px; padding: 10px; border: 1px solid #dfe6e1; border-radius: 6px; background: #fff; }
+  .logistics-line-table tbody td, .payment-allocation-table tbody td { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0 !important; padding: 6px 0; border: 0; text-align: right; white-space: normal; overflow-wrap: anywhere; }
+  .logistics-line-table tbody td::before, .payment-allocation-table tbody td::before { content: attr(data-label); flex: 0 0 42%; color: #667a78; text-align: left; font-size: 11px; font-weight: 600; }
+  .logistics-line-table tbody input, .payment-allocation-table tbody input { max-width: 52%; }
+  .payment-allocation-table tbody .empty-cell { display: block; text-align: left; }
+  .payment-allocation-table tbody .empty-cell::before { content: none; }
 }

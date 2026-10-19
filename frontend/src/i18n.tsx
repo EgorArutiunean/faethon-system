@@ -4,6 +4,12 @@ type Language = "en" | "ru";
 
 const dictionary = {
   en: {
+    selectDate: "Select a date",
+    amountPositive: "Enter an amount greater than zero",
+    amountNonnegative: "Enter an amount of zero or more",
+    nameRequired: "Enter a name",
+    unsavedChanges: "Unsaved changes",
+    unsavedChangesConfirm: "Discard unsaved changes and leave this document?",
     close: "Close",
     documentRegistry: "Document register",
     documentRegistryHint: "Incoming, outgoing, transfers and adjustments",
@@ -367,6 +373,12 @@ const dictionary = {
     no: "No",
   },
   ru: {
+    selectDate: "Выберите дату",
+    amountPositive: "Введите сумму больше нуля",
+    amountNonnegative: "Введите сумму не меньше нуля",
+    nameRequired: "Введите название",
+    unsavedChanges: "Есть несохранённые изменения",
+    unsavedChangesConfirm: "Уйти из документа без сохранения изменений?",
     close: "Закрыть",
     documentRegistry: "Журнал документов",
     documentRegistryHint: "Приходы, расходы, перемещения и корректировки",

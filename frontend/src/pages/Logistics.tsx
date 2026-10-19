@@ -235,9 +235,9 @@ export function Logistics() {
                       const differs = Number(lineDraft[line.id]?.actual) !== Number(line.expected_quantity);
                       return (
                         <tr key={line.id} className={differs ? "has-discrepancy" : ""}>
-                          <td>{line.product_name}</td>
-                          <td>{formatQuantity(line.expected_quantity)}</td>
-                          <td>
+                          <td data-label={t("product")}>{line.product_name}</td>
+                          <td data-label={t("expectedQuantity")}>{formatQuantity(line.expected_quantity)}</td>
+                          <td data-label={t("actualQuantity")}>
                             {editable ? (
                               <input
                                 data-testid={`task-line-actual-${line.id}`}
@@ -253,9 +253,9 @@ export function Logistics() {
                               />
                             ) : formatQuantity(line.actual_quantity ?? line.expected_quantity)}
                           </td>
-                          <td>{formatMoney(line.sale_price)}</td>
-                          <td>{formatMoney(line.sale_total)}</td>
-                          <td>
+                          <td data-label={t("salePrice")}>{formatMoney(line.sale_price)}</td>
+                          <td data-label={t("sum")}>{formatMoney(line.sale_total)}</td>
+                          <td data-label={t("discrepancyComment")}>
                             {editable ? (
                               <input
                                 className="logistics-comment-input"

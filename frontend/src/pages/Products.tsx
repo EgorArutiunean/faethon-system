@@ -128,7 +128,14 @@ export function Products() {
   }
 
   function save() {
-    if (!name.trim()) return;
+    if (!name.trim()) {
+      setError(t("nameRequired"));
+      return;
+    }
+    if (!Number.isFinite(Number(basePrice)) || Number(basePrice) < 0) {
+      setError(t("amountNonnegative"));
+      return;
+    }
     const payload = { sku: sku || null, name: name.trim(), group_id: groupId ? Number(groupId) : null, base_price: basePrice, is_active: true };
     const request = editingId ? api.updateProduct(editingId, payload) : api.createProduct(payload);
     request.then(() => {
@@ -156,7 +163,10 @@ export function Products() {
 
   function saveGroup() {
     const nextName = groupName.trim();
-    if (!nextName) return;
+    if (!nextName) {
+      setError(t("nameRequired"));
+      return;
+    }
     const payload = { name: nextName, parent_id: groupParentId ? Number(groupParentId) : null };
     const request = groupEditingId ? api.updateProductGroup(groupEditingId, payload) : api.createProductGroup(payload);
     request.then(() => {
@@ -283,7 +293,7 @@ export function Products() {
 
           {groupFormOpen ? (
             <div className="products-compact-form">
-              <div className="field"><label>{t("name")}</label><input autoFocus value={groupName} onChange={(event) => setGroupName(event.target.value)} /></div>
+              <div className="field"><label htmlFor="product-group-name">{t("name")}</label><input id="product-group-name" autoFocus value={groupName} onChange={(event) => setGroupName(event.target.value)} /></div>
               <div className="field">
                 <label>{t("parentCategory")}</label>
                 <select value={groupParentId} onChange={(event) => setGroupParentId(event.target.value)}>

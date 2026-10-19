@@ -44,6 +44,7 @@ export function Payments() {
   const [error, setError] = useState("");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [allocatingPaymentId, setAllocatingPaymentId] = useState<number | null>(null);
+  const [editorOpen, setEditorOpen] = useState(() => searchParams.has("create"));
 
   const canAllocate = can("payments.allocate");
   const isPostedAllocation = allocatingPaymentId !== null;
@@ -132,6 +133,7 @@ export function Payments() {
   }
 
   function resetForm() {
+    setEditorOpen(false);
     setEditingId(null);
     setAllocatingPaymentId(null);
     setPartnerId("");
@@ -159,6 +161,7 @@ export function Payments() {
 
   function edit(row: Payment) {
     if (row.status !== "draft") return;
+    setEditorOpen(true);
     setEditingId(row.id);
     setAllocatingPaymentId(null);
     fillFromPayment(row);
@@ -166,6 +169,7 @@ export function Payments() {
 
   function editAllocations(row: Payment) {
     if (row.status !== "posted" || !canAllocate) return;
+    setEditorOpen(true);
     setEditingId(null);
     setAllocatingPaymentId(row.id);
     fillFromPayment(row);
@@ -173,7 +177,23 @@ export function Payments() {
   }
 
   function save() {
-    if (!partnerId || !amount || allocationInvalid) return;
+    if (!partnerId) {
+      setError(t("selectPartner"));
+      return;
+    }
+    if (!paymentDate) {
+      setError(t("selectDate"));
+      return;
+    }
+    if (!Number.isFinite(Number(amount)) || Number(amount) <= 0) {
+      setError(t("amountPositive"));
+      return;
+    }
+    if (allocationInvalid) {
+      setError(t("allocationExceedsPayment"));
+      return;
+    }
+    setError("");
     const selectedAllocations = allocationInputs(allocations);
     if (isPostedAllocation && allocatingPaymentId) {
       api.replacePaymentAllocations(allocatingPaymentId, selectedAllocations)
@@ -238,14 +258,22 @@ export function Payments() {
 
   return (
     <PageScaffold title={t("payments")}>
+      <div className="workspace-command-bar">
+        <button className="button primary" disabled={!can("payments.create")} onClick={() => { resetForm(); setEditorOpen(true); }} aria-expanded={editorOpen}>
+          {t("createPayment")}
+        </button>
+        <span>{t("payments")}: {rows.length}</span>
+      </div>
+      {editorOpen ? (
       <div className="panel payment-editor" style={{ marginBottom: 10 }}>
         {isPostedAllocation ? <div className="payment-editor-heading">{t("reallocatePostedPayment")} #{allocatingPaymentId}</div> : null}
         <div className="form-grid">
-          <div className="field"><label>{t("date")}</label><input type="date" value={paymentDate} disabled={isPostedAllocation} onChange={(event) => setPaymentDate(event.target.value)} /></div>
+          <div className="field"><label htmlFor="payment-date">{t("date")}</label><input id="payment-date" type="date" value={paymentDate} disabled={isPostedAllocation} onChange={(event) => setPaymentDate(event.target.value)} /></div>
           <div className="field"><label>{t("search")}: {t("partner")}</label><input value={partnerSearch} onChange={(event) => setPartnerSearch(event.target.value)} disabled={isPostedAllocation} /></div>
           <div className="field">
-            <label>{t("partner")}</label>
+            <label htmlFor="payment-partner">{t("partner")}</label>
             <select
+              id="payment-partner"
               data-testid="payment-partner"
               value={partnerId}
               disabled={isPostedAllocation}
@@ -266,8 +294,8 @@ export function Payments() {
             </select>
           </div>
           <div className="field">
-            <label>{t("amount")}</label>
-            <input data-testid="payment-amount" type="number" min="0.01" step="0.01" value={amount} disabled={isPostedAllocation} onChange={(event) => setAmount(event.target.value)} />
+            <label htmlFor="payment-amount">{t("amount")}</label>
+            <input id="payment-amount" data-testid="payment-amount" type="number" min="0.01" step="0.01" value={amount} disabled={isPostedAllocation} onChange={(event) => setAmount(event.target.value)} />
             {selectedBalance ? <small>{t("currentPartnerBalance")}: {formatMoney(selectedBalance.balance)}</small> : null}
           </div>
           <div className="field">
@@ -286,7 +314,7 @@ export function Payments() {
               >
                 {isPostedAllocation ? t("saveAllocation") : editingId ? t("save") : t("createPayment")}
               </button>
-              {(editingId || isPostedAllocation) ? <button className="button" onClick={resetForm}>{t("cancel")}</button> : null}
+              <button className="button" onClick={resetForm}>{t("cancel")}</button>
             </div>
           </div>
         </div>
@@ -318,12 +346,12 @@ export function Payments() {
                 <tbody>
                   {allocationOptions.map((option) => (
                     <tr key={option.document_id}>
-                      <td>#{option.document_number || option.document_id}</td>
-                      <td>{formatDate(option.document_date)}</td>
-                      <td>{formatMoney(option.total_amount)}</td>
-                      <td>{formatMoney(option.allocated_amount)}</td>
-                      <td>{formatMoney(option.outstanding_amount)}</td>
-                      <td>
+                      <td data-label={t("document")}>#{option.document_number || option.document_id}</td>
+                      <td data-label={t("date")}>{formatDate(option.document_date)}</td>
+                      <td data-label={t("documentTotal")}>{formatMoney(option.total_amount)}</td>
+                      <td data-label={t("alreadyPaid")}>{formatMoney(option.allocated_amount)}</td>
+                      <td data-label={t("outstanding")}>{formatMoney(option.outstanding_amount)}</td>
+                      <td data-label={t("allocate")}>
                         <input
                           className="payment-allocation-input"
                           data-testid={`payment-allocation-${option.document_id}`}
@@ -351,6 +379,7 @@ export function Payments() {
         ) : null}
         {!canAllocate && partnerId ? <p className="muted-note payment-allocation-permission">{t("allocationManagerOnly")}</p> : null}
       </div>
+      ) : null}
       {error ? <p className="panel error-panel">{error}</p> : null}
       <DataTable<Payment>
         rows={rows}

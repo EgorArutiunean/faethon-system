@@ -17,7 +17,7 @@ import { useI18n } from "../i18n";
 import { DashboardSummary, api } from "../lib/api";
 
 type Period = "today" | "week" | "month" | "all";
-type WidgetId = "summary" | "finance" | "documentTypes" | "stock" | "payments" | "recentDocuments";
+type WidgetId = "summary" | "finance" | "documentTypes" | "stock" | "payments" | "recentDocuments" | "tasks";
 
 type DashboardState = {
   loading: boolean;
@@ -44,17 +44,23 @@ const widgetConfigs: WidgetConfig[] = [
   { id: "stock", title: "Складские позиции", description: "Где сосредоточен товар" },
   { id: "payments", title: "Оплаты", description: "Черновики, проведённые и отменённые" },
   { id: "recentDocuments", title: "Последние документы", description: "Оперативная лента" },
+  { id: "tasks", title: "Задания склада", description: "Задачи для обработки" },
 ];
 
 const defaultVisibleWidgets: WidgetId[] = widgetConfigs.map((widget) => widget.id);
 
-function loadVisibleWidgets(): WidgetId[] {
-  const raw = localStorage.getItem("buy-modern-dashboard-widgets");
+function widgetStorageKey(userId?: number) {
+  return userId ? `buy-modern-dashboard-widgets-${userId}` : "buy-modern-dashboard-widgets";
+}
+
+function loadVisibleWidgets(userId?: number): WidgetId[] {
+  const savedForUser = localStorage.getItem(widgetStorageKey(userId));
+  const raw = savedForUser ?? localStorage.getItem("buy-modern-dashboard-widgets");
   if (!raw) return defaultVisibleWidgets;
   try {
     const parsed = JSON.parse(raw) as WidgetId[];
     const known = parsed.filter((id) => widgetConfigs.some((widget) => widget.id === id));
-    return known.length ? known : defaultVisibleWidgets;
+    return known.length ? (savedForUser === null && !known.includes("tasks") ? [...known, "tasks"] : known) : defaultVisibleWidgets;
   } catch {
     return defaultVisibleWidgets;
   }
@@ -94,11 +100,25 @@ function percent(value: number, total: number) {
 
 export function Dashboard() {
   const { t } = useI18n();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const [state, setState] = useState<DashboardState>(initialState);
   const [period, setPeriod] = useState<Period>("month");
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [visibleWidgets, setVisibleWidgets] = useState<WidgetId[]>(loadVisibleWidgets);
+  const [visibleWidgets, setVisibleWidgets] = useState<WidgetId[]>(() => loadVisibleWidgets(user?.id));
+  const [taskCounts, setTaskCounts] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    if (!can("logistics.read")) return;
+    let active = true;
+    api.warehouseTasks("").then((tasks) => {
+      if (!active) return;
+      setTaskCounts(tasks.reduce<Record<string, number>>((counts, task) => {
+        counts[task.status] = (counts[task.status] ?? 0) + 1;
+        return counts;
+      }, {}));
+    }).catch(() => { if (active) setTaskCounts({}); });
+    return () => { active = false; };
+  }, [user?.id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -124,8 +144,8 @@ export function Dashboard() {
   }, [period]);
 
   useEffect(() => {
-    localStorage.setItem("buy-modern-dashboard-widgets", JSON.stringify(visibleWidgets));
-  }, [visibleWidgets]);
+    if (user?.id) localStorage.setItem(widgetStorageKey(user.id), JSON.stringify(visibleWidgets));
+  }, [user?.id, visibleWidgets]);
 
   const dashboard = useMemo(() => {
     const summary = state.summary;
@@ -151,13 +171,23 @@ export function Dashboard() {
     };
   }, [state.summary]);
 
-  const visible = (id: WidgetId) => visibleWidgets.includes(id);
+  const widgetAvailable = (id: WidgetId) => {
+    if (id === "summary") return ["documents.read", "stock.read", "partners.read", "products.read"].some(can);
+    if (id === "finance") return can("cash.read") && can("documents.read");
+    if (id === "documentTypes" || id === "recentDocuments") return can("documents.read");
+    if (id === "stock") return can("stock.read");
+    if (id === "payments") return can("payments.read");
+    if (id === "tasks") return can("logistics.read");
+    return true;
+  };
+  const visible = (id: WidgetId) => widgetAvailable(id) && visibleWidgets.includes(id);
   const placeholder = state.loading ? t("loading") : "-";
   const quickActions = [
     { label: "Новая продажа", to: "/documents?create=outgoing", icon: ShoppingCart, permission: "documents.create" },
     { label: "Новый приход", to: "/documents?create=incoming", icon: PackagePlus, permission: "documents.create" },
     { label: "Принять оплату", to: "/payments?create=customer_payment", icon: HandCoins, permission: "payments.create" },
     { label: "Записать расход", to: "/cash?create=cash_out", icon: ReceiptText, permission: "cash.create" },
+    { label: "Задания склада", to: "/logistics", icon: PackagePlus, permission: "logistics.process" },
   ].filter((action) => can(action.permission));
 
   function toggleWidget(id: WidgetId) {
@@ -225,7 +255,7 @@ export function Dashboard() {
             <p>Выберите блоки, которые нужны на рабочем месте. Настройка сохраняется в этом браузере.</p>
           </div>
           <div className="dashboard-widget-toggles">
-            {widgetConfigs.map((widget) => (
+            {widgetConfigs.filter((widget) => widgetAvailable(widget.id)).map((widget) => (
               <label key={widget.id} className="dashboard-toggle">
                 <input checked={visibleWidgets.includes(widget.id)} type="checkbox" onChange={() => toggleWidget(widget.id)} />
                 <span>
@@ -240,12 +270,12 @@ export function Dashboard() {
 
       {visible("summary") ? (
         <div className="dashboard-summary-grid">
-          <MetricCard accent="green" label="Продажи" value={state.summary?.outgoing_total == null ? placeholder : formatMoney(dashboard.outgoingTotal)} hint="Проведённые расходы" />
-          <MetricCard accent="yellow" label="Закупки" value={state.summary?.incoming_total == null ? placeholder : formatMoney(dashboard.incomingTotal)} hint="Проведённые приходы" />
-          <MetricCard accent="violet" label="Черновики" value={state.summary?.document_statuses == null ? placeholder : String(dashboard.draftDocuments)} hint="Ждут обработки" />
-          <MetricCard accent="blue" label="Позиции склада" value={state.summary?.stock_positions_count == null ? placeholder : String(state.summary.stock_positions_count)} hint={`${formatMoney(dashboard.totalStockQuantity)} ед. всего`} />
-          <MetricCard accent="slate" label="Контрагенты" value={state.summary?.partners_count == null ? placeholder : String(state.summary.partners_count)} hint="Клиенты и поставщики" />
-          <MetricCard accent="slate" label="Товары" value={state.summary?.products_count == null ? placeholder : String(state.summary.products_count)} hint="Активный справочник" />
+          {can("documents.read") ? <MetricCard accent="green" label="Продажи" value={state.summary?.outgoing_total == null ? placeholder : formatMoney(dashboard.outgoingTotal)} hint="Проведённые расходы" /> : null}
+          {can("documents.read") ? <MetricCard accent="yellow" label="Закупки" value={state.summary?.incoming_total == null ? placeholder : formatMoney(dashboard.incomingTotal)} hint="Проведённые приходы" /> : null}
+          {can("documents.read") ? <MetricCard accent="violet" label="Черновики" value={state.summary?.document_statuses == null ? placeholder : String(dashboard.draftDocuments)} hint="Ждут обработки" /> : null}
+          {can("stock.read") ? <MetricCard accent="blue" label="Позиции склада" value={state.summary?.stock_positions_count == null ? placeholder : String(state.summary.stock_positions_count)} hint={`${formatMoney(dashboard.totalStockQuantity)} ед. всего`} /> : null}
+          {can("partners.read") ? <MetricCard accent="slate" label="Контрагенты" value={state.summary?.partners_count == null ? placeholder : String(state.summary.partners_count)} hint="Клиенты и поставщики" /> : null}
+          {can("products.read") ? <MetricCard accent="slate" label="Товары" value={state.summary?.products_count == null ? placeholder : String(state.summary.products_count)} hint="Активный справочник" /> : null}
         </div>
       ) : null}
 
@@ -323,6 +353,18 @@ export function Dashboard() {
                 </Link>
               )) : <div className="dashboard-empty">За выбранный период документов нет</div>}
             </div>
+          </section>
+        ) : null}
+
+        {visible("tasks") ? (
+          <section className="dashboard-widget">
+            <WidgetHeader title="Задания склада" />
+            <div className="dashboard-payment-grid">
+              <MiniStat label={formatCode("pending", t)} value={taskCounts.pending ?? 0} />
+              <MiniStat label={formatCode("in_progress", t)} value={taskCounts.in_progress ?? 0} />
+              <MiniStat label={formatCode("needs_review", t)} value={taskCounts.needs_review ?? 0} />
+            </div>
+            <Link className="dashboard-link" to="/logistics">Открыть задания</Link>
           </section>
         ) : null}
       </div>

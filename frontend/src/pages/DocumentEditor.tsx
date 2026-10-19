@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useBlocker, useParams } from "react-router-dom";
 
 import { DataTable } from "../components/DataTable";
 import { useAuth } from "../auth";
@@ -31,6 +31,8 @@ export function DocumentEditor() {
   const [partnerSearch, setPartnerSearch] = useState("");
   const [stockBalance, setStockBalance] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
+  const allowExitRef = useRef(false);
   const [header, setHeader] = useState({
     document_type: "incoming",
     number: "",
@@ -42,6 +44,26 @@ export function DocumentEditor() {
     exchange_rate: "1",
     note: ""
   });
+  const [savedHeader, setSavedHeader] = useState<typeof header | null>(null);
+  const hasUnsavedChanges = document !== null && ((savedHeader !== null && JSON.stringify(header) !== JSON.stringify(savedHeader)) || correctionMode);
+  const blocker = useBlocker(hasUnsavedChanges && !allowExitRef.current);
+
+  useEffect(() => { setValidationErrors({}); }, [header]);
+  useEffect(() => {
+    if (blocker.state !== "blocked") return;
+    if (window.confirm(t("unsavedChangesConfirm"))) blocker.proceed();
+    else blocker.reset();
+  }, [blocker.state]);
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      if (allowExitRef.current) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasUnsavedChanges]);
 
   const isIncoming = header.document_type === "incoming";
   const lineSum = useMemo(() => Number(quantity || 0) * Number(price || 0), [quantity, price]);
@@ -95,7 +117,7 @@ export function DocumentEditor() {
 
   function applyDocument(doc: Document) {
     setDocument(doc);
-    setHeader({
+    const nextHeader = {
       document_type: doc.document_type,
       number: doc.number ?? "",
       document_date: doc.document_date,
@@ -105,7 +127,9 @@ export function DocumentEditor() {
       currency_code: doc.currency_code ?? "RUB_PMR",
       exchange_rate: doc.exchange_rate ?? "1",
       note: doc.note ?? ""
-    });
+    };
+    setHeader(nextHeader);
+    setSavedHeader(nextHeader);
     if (doc.partner_id) {
       api.partner(doc.partner_id).then((partner) => {
         setPartners((current) => current.some((item) => item.id === partner.id) ? current : [partner, ...current]);
@@ -247,15 +271,35 @@ export function DocumentEditor() {
     };
   }
 
+  function validateHeader() {
+    const errors: Record<string, string> = {};
+    if (!header.document_date) errors.document_date = t("selectDate");
+    if (!header.warehouse_id) errors.warehouse_id = t("selectWarehouse");
+    if ((header.document_type === "incoming" || header.document_type === "outgoing") && !header.partner_id) errors.partner_id = t("selectPartner");
+    if (header.document_type === "transfer") {
+      if (!header.destination_warehouse_id) errors.destination_warehouse_id = t("selectDestinationWarehouse");
+      else if (header.destination_warehouse_id === header.warehouse_id) errors.destination_warehouse_id = t("differentWarehousesRequired");
+    }
+    if (isIncoming && (!Number.isFinite(Number(header.exchange_rate)) || Number(header.exchange_rate) <= 0)) errors.exchange_rate = t("invalidExchangeRate");
+    setValidationErrors(errors);
+    const first = Object.values(errors)[0];
+    if (first) {
+      setError(first);
+      showToast("warning", first);
+    }
+    return !first;
+  }
+
   function persistHeader() {
     return api.updateDocument(documentId, headerPayload()).then((doc) => {
-      setDocument(doc);
+      applyDocument(doc);
       return doc;
     });
   }
 
   function addLine() {
     setError("");
+    if (!validateHeader()) return;
     if (Number(quantity) <= 0) {
       setError(t("invalidQuantity"));
       showToast("warning", t("invalidQuantity"));
@@ -313,6 +357,7 @@ export function DocumentEditor() {
 
   function saveHeader() {
     setError("");
+    if (!validateHeader()) return;
     persistHeader()
       .then((doc) => {
         showToast("success", t("saved"));
@@ -340,6 +385,7 @@ export function DocumentEditor() {
   }
 
   function applyCorrection() {
+    if (!validateHeader()) return;
     const reason = correctionReason.trim();
     if (reason.length < 3) {
       setError(t("correctionReasonRequired"));
@@ -375,6 +421,7 @@ export function DocumentEditor() {
 
   function post() {
     setError("");
+    if (!validateHeader()) return;
     if (!window.confirm(t("postConfirm"))) return;
     persistHeader()
       .then(() => api.postDocument(documentId))
@@ -401,6 +448,7 @@ export function DocumentEditor() {
     if (!window.confirm(t("deleteDraftConfirm"))) return;
     api.deleteDocument(documentId).then(() => {
       showToast("success", t("deleteDraft"));
+      allowExitRef.current = true;
       window.location.href = "/documents";
     }).catch(handleError);
   }
@@ -474,6 +522,7 @@ export function DocumentEditor() {
           <h1>{formatCode(header.document_type, t)} {header.number || `#${documentId}`}</h1>
           <div className="document-heading-meta"><StatusBadge status={document?.status} label={formatCode(document?.status, t)} />{document?.posting_version ? <span data-testid="document-posting-version">v{document.posting_version}</span> : null}</div>
         </div>
+        {hasUnsavedChanges ? <span className="document-unsaved">{t("unsavedChanges")}</span> : null}
       </div>
       <div className="document-actions" aria-label={t("actions")}>
         <button className="button" title={!can("documents.update") ? t("noPermission") : ""} disabled={!can("documents.update") || !isDraft} onClick={saveHeader}>{t("save")}</button>
@@ -519,30 +568,33 @@ export function DocumentEditor() {
           </select>
         </div>
         <div className="field"><label>{t("number")}</label><input value={header.number} onChange={(event) => setHeader({ ...header, number: event.target.value })} disabled={!isEditable} /></div>
-        <div className="field"><label>{t("date")}</label><input type="date" value={header.document_date} onChange={(event) => setHeader({ ...header, document_date: event.target.value })} disabled={!isEditable} /></div>
+        <div className="field"><label htmlFor="document-date">{t("date")}</label><input id="document-date" type="date" value={header.document_date} onChange={(event) => setHeader({ ...header, document_date: event.target.value })} disabled={!isEditable} aria-invalid={Boolean(validationErrors.document_date)} />{validationErrors.document_date ? <small className="field-error">{validationErrors.document_date}</small> : null}</div>
         {header.document_type !== "transfer" && header.document_type !== "adjustment" ? <div className="field"><label>{t("search")}: {t("partner")}</label><input value={partnerSearch} onChange={(event) => setPartnerSearch(event.target.value)} disabled={!isEditable} /></div> : null}
         <div className="field">
-          <label>{header.document_type === "transfer" ? t("sourceWarehouse") : t("warehouse")}</label>
-          <select value={header.warehouse_id} onChange={(event) => setHeader({ ...header, warehouse_id: event.target.value })} disabled={!isEditable}>
+          <label htmlFor="document-warehouse">{header.document_type === "transfer" ? t("sourceWarehouse") : t("warehouse")}</label>
+          <select id="document-warehouse" value={header.warehouse_id} onChange={(event) => setHeader({ ...header, warehouse_id: event.target.value })} disabled={!isEditable} aria-invalid={Boolean(validationErrors.warehouse_id)}>
             <option value="">{t("notSelected")}</option>
             {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}
           </select>
+          {validationErrors.warehouse_id ? <small className="field-error">{validationErrors.warehouse_id}</small> : null}
         </div>
         {header.document_type === "transfer" ? (
           <div className="field">
-            <label>{t("destinationWarehouse")}</label>
-            <select value={header.destination_warehouse_id} onChange={(event) => setHeader({ ...header, destination_warehouse_id: event.target.value })} disabled={!isEditable}>
+            <label htmlFor="document-destination-warehouse">{t("destinationWarehouse")}</label>
+            <select id="document-destination-warehouse" value={header.destination_warehouse_id} onChange={(event) => setHeader({ ...header, destination_warehouse_id: event.target.value })} disabled={!isEditable} aria-invalid={Boolean(validationErrors.destination_warehouse_id)}>
               <option value="">{t("notSelected")}</option>
               {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}
             </select>
+            {validationErrors.destination_warehouse_id ? <small className="field-error">{validationErrors.destination_warehouse_id}</small> : null}
           </div>
         ) : null}
         <div className="field">
-          <label>{t("partner")}</label>
-          <select value={header.partner_id} onChange={(event) => setHeader({ ...header, partner_id: event.target.value })} disabled={!isEditable || header.document_type === "transfer" || header.document_type === "adjustment"}>
+          <label htmlFor="document-partner">{t("partner")}</label>
+          <select id="document-partner" value={header.partner_id} onChange={(event) => setHeader({ ...header, partner_id: event.target.value })} disabled={!isEditable || header.document_type === "transfer" || header.document_type === "adjustment"} aria-invalid={Boolean(validationErrors.partner_id)}>
             <option value="">{t("notSelected")}</option>
             {filteredPartners.map((partner) => <option key={partner.id} value={partner.id}>{partner.name} - {formatCode(partner.partner_type, t)}</option>)}
           </select>
+          {validationErrors.partner_id ? <small className="field-error">{validationErrors.partner_id}</small> : null}
         </div>
         {header.document_type === "incoming" ? (
           <>
@@ -552,10 +604,10 @@ export function DocumentEditor() {
                 {currencies.map((currency) => <option key={currency.code} value={currency.code}>{currency.code} - {currency.name}</option>)}
               </select>
             </div>
-            <div className="field"><label>{t("exchangeRate")}</label><input data-testid="document-exchange-rate" value={header.exchange_rate} onChange={(event) => setHeader({ ...header, exchange_rate: event.target.value })} disabled={!isEditable || header.currency_code === "RUB_PMR"} /></div>
+            <div className="field"><label htmlFor="document-exchange-rate">{t("exchangeRate")}</label><input id="document-exchange-rate" data-testid="document-exchange-rate" value={header.exchange_rate} onChange={(event) => setHeader({ ...header, exchange_rate: event.target.value })} disabled={!isEditable || header.currency_code === "RUB_PMR"} aria-invalid={Boolean(validationErrors.exchange_rate)} />{validationErrors.exchange_rate ? <small className="field-error">{validationErrors.exchange_rate}</small> : null}</div>
           </>
         ) : null}
-        <div className="field document-note"><label>{t("note")}</label><input value={header.note} onChange={(event) => setHeader({ ...header, note: event.target.value })} disabled={!isEditable} /></div>
+        <div className="field document-note"><label htmlFor="document-note">{t("note")}</label><input id="document-note" value={header.note} onChange={(event) => setHeader({ ...header, note: event.target.value })} disabled={!isEditable} /></div>
         </div>
       </section>
 

@@ -49,6 +49,7 @@ type ApiOverrides = {
   productGroups?: Array<Record<string, unknown>>;
   currentUser?: Record<string, unknown>;
   onChangePassword?: () => void;
+  warehouseTasks?: Array<Record<string, unknown>>;
 };
 
 async function mockManagerApi(page: Page, overrides: ApiOverrides = {}) {
@@ -186,6 +187,10 @@ async function mockManagerApi(page: Page, overrides: ApiOverrides = {}) {
     }
     if (path.endsWith("/cash/balance")) {
       await route.fulfill({ json: { balance: "0.00" } });
+      return;
+    }
+    if (path.endsWith("/logistics/tasks")) {
+      await route.fulfill({ json: overrides.warehouseTasks ?? [] });
       return;
     }
 
@@ -329,6 +334,108 @@ test("M03a: журнал документов показывает фильтр�
   await page.getByRole("button", { name: "Создать документ" }).first().click();
   await expect(page.getByTestId("draft-document-type")).toBeVisible();
   await expect(page.getByTestId("draft-document-warehouse")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test("M03b: документ показывает ошибку поля и предупреждает о несохранённых изменениях", async ({ page }) => {
+  await mockManagerApi(page, {
+    document: {
+      id: 42,
+      document_type: "outgoing",
+      number: "OUT-000042",
+      document_date: "2026-07-24",
+      status: "draft",
+      partner_id: customer.id,
+      partner_name: customer.name,
+      warehouse_id: warehouse.id,
+      warehouse_name: warehouse.name,
+      destination_warehouse_id: null,
+      destination_warehouse_name: null,
+      total_amount: "0.00",
+      foreign_total_amount: null,
+      currency_code: "RUB_PMR",
+      exchange_rate: "1.000000",
+      note: null,
+      lines: [],
+    },
+  });
+  await loginAsManager(page);
+  await page.goto("/documents/42", { waitUntil: "domcontentloaded" });
+  await page.getByLabel("Склад", { exact: true }).selectOption("");
+  await page.getByRole("button", { name: "Сохранить" }).click();
+  await expect(page.getByText("Выберите склад").first()).toBeVisible();
+  await page.getByLabel("Склад", { exact: true }).selectOption(String(warehouse.id));
+  await page.getByLabel("Примечание").fill("Проверить перед проведением");
+  await expect(page.getByText("Есть несохранённые изменения")).toBeVisible();
+
+  await page.evaluate(() => {
+    let attempts = 0;
+    window.confirm = () => ++attempts > 1;
+  });
+  await page.getByRole("link", { name: /к документам/i }).click();
+  await expect(page).toHaveURL(/\/documents\/42$/);
+  await page.getByRole("link", { name: /к документам/i }).click();
+  await expect(page).toHaveURL(/\/documents$/);
+});
+
+test("M03c: журналы оплат и кассы открывают форму по команде", async ({ page }) => {
+  await mockManagerApi(page);
+  await loginAsManager(page);
+
+  await page.goto("/payments", { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("payment-save")).toHaveCount(0);
+  await page.getByRole("button", { name: "Создать оплату" }).click();
+  await expect(page.getByTestId("payment-save")).toBeVisible();
+  await page.getByTestId("payment-save").click();
+  await expect(page.getByText("Выберите контрагента").last()).toBeVisible();
+  await page.getByRole("button", { name: "Отменить" }).last().click();
+  await expect(page.getByTestId("payment-save")).toHaveCount(0);
+  await page.goto("/payments?create=supplier_payment", { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("payment-type")).toHaveValue("supplier_payment");
+
+  await page.goto("/cash", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("button", { name: "Создать операцию" })).toHaveCount(1);
+  await page.goto("/cash?create=cash_out", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("button", { name: "Создать операцию" })).toHaveCount(2);
+  await page.getByRole("button", { name: "Создать операцию" }).last().click();
+  await expect(page.getByText("Введите сумму больше нуля")).toBeVisible();
+});
+
+test("M03d: работник склада видит свои задания и мобильную карточку позиции", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockManagerApi(page, {
+    currentUser: {
+      ...manager,
+      id: 3,
+      role_names: ["warehouse_worker"],
+      permissions: ["logistics.read", "logistics.process"],
+      warehouse_names: [warehouse.name],
+    },
+    warehouseTasks: [{
+      id: 7,
+      document_id: 42,
+      document_number: "OUT-000042",
+      document_date: "2026-07-24",
+      document_type: "outgoing",
+      posting_version: 1,
+      warehouse_id: warehouse.id,
+      warehouse_name: warehouse.name,
+      task_type: "pick",
+      status: "in_progress",
+      created_at: "2026-07-24T10:00:00Z",
+      lines: [{ id: 8, product_id: product.id, product_name: product.name, expected_quantity: "2", actual_quantity: null, status: "pending", comment: null, sale_price: "100.00", sale_total: "200.00" }],
+      events: [],
+    }],
+  });
+  await page.goto("/login", { waitUntil: "domcontentloaded" });
+  await page.getByLabel("Email").fill("manager@example.com");
+  await page.getByLabel("Пароль").fill("manager123");
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page.getByTestId("header-user")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Задания склада" }).first()).toBeVisible();
+  await expect(page.getByText("Деньги и документы")).toHaveCount(0);
+  await page.goto("/logistics", { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("task-line-actual-8")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 

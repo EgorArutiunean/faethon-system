@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useBlocker, useParams } from "react-router-dom";
 
 import { DataTable } from "../components/DataTable";
+import { useConfirmDialog } from "../components/ConfirmDialog";
 import { useAuth } from "../auth";
 import { formatCode, formatMoney, StatusBadge } from "../format";
 import { useI18n } from "../i18n";
@@ -11,6 +12,7 @@ import { Currency, Document, DocumentLine, DocumentRevision, Partner, Product, W
 export function DocumentEditor() {
   const { t } = useI18n();
   const { showToast } = useToast();
+  const { ask, dialog } = useConfirmDialog();
   const { can } = useAuth();
   const { id } = useParams();
   const documentId = Number(id);
@@ -45,7 +47,8 @@ export function DocumentEditor() {
     note: ""
   });
   const [savedHeader, setSavedHeader] = useState<typeof header | null>(null);
-  const hasUnsavedChanges = document !== null && ((savedHeader !== null && JSON.stringify(header) !== JSON.stringify(savedHeader)) || correctionMode);
+  const lineDraftDirty = productId !== "" || quantity !== "1" || price !== "0";
+  const hasUnsavedChanges = document !== null && ((savedHeader !== null && JSON.stringify(header) !== JSON.stringify(savedHeader)) || correctionMode || (document.status === "draft" && lineDraftDirty));
   const blocker = useBlocker(hasUnsavedChanges && !allowExitRef.current);
 
   useEffect(() => { setValidationErrors({}); }, [header]);
@@ -300,12 +303,12 @@ export function DocumentEditor() {
   function addLine() {
     setError("");
     if (!validateHeader()) return;
-    if (Number(quantity) <= 0) {
+    if (!Number.isFinite(Number(quantity)) || Number(quantity) <= 0) {
       setError(t("invalidQuantity"));
       showToast("warning", t("invalidQuantity"));
       return;
     }
-    if (Number(price) < 0) {
+    if (!Number.isFinite(Number(price)) || Number(price) < 0) {
       setError(t("invalidPrice"));
       showToast("warning", t("invalidPrice"));
       return;
@@ -343,6 +346,9 @@ export function DocumentEditor() {
         ? [...current, correctedLine]
         : current.map((line) => line.id === editingCorrectionLineId ? correctedLine : line));
       setEditingCorrectionLineId(null);
+      setProductId("");
+      setQuantity("1");
+      setPrice("0");
       showToast("success", t(editingCorrectionLineId === null ? "lineAddedToCorrection" : "lineUpdatedInCorrection"));
       return;
     }
@@ -350,6 +356,9 @@ export function DocumentEditor() {
       .then(() => api.addDocumentLine(documentId, { product_id: Number(productId), quantity, price: isIncoming ? "0" : price, foreign_price: isIncoming ? price : null }))
       .then(() => {
         showToast("success", t("saved"));
+        setProductId("");
+        setQuantity("1");
+        setPrice("0");
         load();
       })
       .catch(handleError);
@@ -384,7 +393,7 @@ export function DocumentEditor() {
     setError("");
   }
 
-  function applyCorrection() {
+  async function applyCorrection() {
     if (!validateHeader()) return;
     const reason = correctionReason.trim();
     if (reason.length < 3) {
@@ -397,7 +406,7 @@ export function DocumentEditor() {
       showToast("warning", t("documentHasNoLines"));
       return;
     }
-    if (!window.confirm(t("repostConfirm"))) return;
+    if (!(await ask({ message: `${t("repostConfirm")} ${header.number || `#${documentId}`}`, confirmLabel: t("applyCorrection") }))) return;
     const rate = Number(header.exchange_rate || 1);
     api.repostDocument(documentId, {
       ...headerPayload(),
@@ -419,10 +428,10 @@ export function DocumentEditor() {
     }).catch(handleError);
   }
 
-  function post() {
+  async function post() {
     setError("");
     if (!validateHeader()) return;
-    if (!window.confirm(t("postConfirm"))) return;
+    if (!(await ask({ message: `${t("postConfirm")} ${header.number || `#${documentId}`}`, confirmLabel: t("post") }))) return;
     persistHeader()
       .then(() => api.postDocument(documentId))
       .then((doc) => {
@@ -433,9 +442,9 @@ export function DocumentEditor() {
       .catch(handleError);
   }
 
-  function cancel() {
+  async function cancel() {
     setError("");
-    if (!window.confirm(t("cancelConfirm"))) return;
+    if (!(await ask({ message: `${t("cancelConfirm")} ${header.number || `#${documentId}`}`, confirmLabel: t("cancel"), danger: true }))) return;
     api.cancelDocument(documentId).then((doc) => {
       setDocument(doc);
       showToast("success", t("cancelledSuccess"));
@@ -443,9 +452,9 @@ export function DocumentEditor() {
     }).catch(handleError);
   }
 
-  function deleteDraft() {
+  async function deleteDraft() {
     setError("");
-    if (!window.confirm(t("deleteDraftConfirm"))) return;
+    if (!(await ask({ message: `${t("deleteDraftConfirm")} ${header.number || `#${documentId}`}`, confirmLabel: t("deleteDraft"), danger: true }))) return;
     api.deleteDocument(documentId).then(() => {
       showToast("success", t("deleteDraft"));
       allowExitRef.current = true;
@@ -453,14 +462,14 @@ export function DocumentEditor() {
     }).catch(handleError);
   }
 
-  function deleteLine(lineId: number) {
+  async function deleteLine(lineId: number) {
     setError("");
     if (correctionMode) {
       setCorrectionLines((current) => current.filter((line) => line.id !== lineId));
       if (editingCorrectionLineId === lineId) setEditingCorrectionLineId(null);
       return;
     }
-    if (!window.confirm(t("deleteLineConfirm"))) return;
+    if (!(await ask({ message: t("deleteLineConfirm"), confirmLabel: t("deleteLine"), danger: true }))) return;
     api.deleteDocumentLine(documentId, lineId).then(() => {
       showToast("success", t("deleteLine"));
       load();
@@ -516,6 +525,7 @@ export function DocumentEditor() {
 
   return (
     <div className="document-workspace">
+      {dialog}
       <div className="document-heading">
         <div>
           <Link className="document-back" to="/documents">← {t("backToDocuments")}</Link>
@@ -625,8 +635,8 @@ export function DocumentEditor() {
             {products.map((product) => <option key={product.id} value={product.id}>{product.name}{product.sku ? ` (${product.sku})` : ""}</option>)}
           </select>
         </div>
-        <div className="field"><label>{t("quantity")}</label><input data-testid="document-line-quantity" value={quantity} onChange={(event) => setQuantity(event.target.value)} disabled={!isEditable} /></div>
-        <div className="field"><label>{isIncoming ? t("foreignPrice") : t("price")}</label><input data-testid="document-line-price" value={price} onChange={(event) => setPrice(event.target.value)} disabled={!isEditable} /></div>
+        <div className="field"><label htmlFor="document-line-quantity">{t("quantity")}</label><input id="document-line-quantity" data-testid="document-line-quantity" inputMode="decimal" value={quantity} onChange={(event) => setQuantity(event.target.value)} disabled={!isEditable} /></div>
+        <div className="field"><label htmlFor="document-line-price">{isIncoming ? t("foreignPrice") : t("price")}</label><input id="document-line-price" data-testid="document-line-price" inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} disabled={!isEditable} /></div>
         <div className="field"><label>{isIncoming ? t("foreignSum") : t("sum")}</label><input value={lineSum.toFixed(2)} readOnly /></div>
         {isIncoming ? <div className="field"><label>{t("baseSum")}</label><input value={baseLineSum.toFixed(2)} readOnly /></div> : null}
         <div className="field"><label>{t("stockBalance")}</label><input value={stockBalance ?? ""} readOnly /></div>

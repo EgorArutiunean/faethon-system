@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { DataTable } from "../components/DataTable";
+import { useConfirmDialog } from "../components/ConfirmDialog";
 import { useAuth } from "../auth";
 import { formatCode, formatDate, formatMoney, StatusBadge } from "../format";
 import { useI18n } from "../i18n";
@@ -21,6 +22,7 @@ function isDraftDocumentType(value: string | null): value is DraftDocumentType {
 export function Documents() {
   const { t } = useI18n();
   const { showToast } = useToast();
+  const { ask, dialog } = useConfirmDialog();
   const { can } = useAuth();
   const [rows, setRows] = useState<Document[]>([]);
   const [total, setTotal] = useState(0);
@@ -157,8 +159,8 @@ export function Documents() {
     setRefreshVersion((current) => current + 1);
   }
 
-  function deleteDraft(documentId: number) {
-    if (!window.confirm(t("deleteDraftConfirm"))) return;
+  async function deleteDraft(documentId: number) {
+    if (!(await ask({ message: `${t("deleteDraftConfirm")} #${documentId}`, confirmLabel: t("deleteDraft"), danger: true }))) return;
     api.deleteDocument(documentId)
       .then(() => {
         showToast("success", t("deleteDraft"));
@@ -171,8 +173,8 @@ export function Documents() {
       });
   }
 
-  function cancelPosted(documentId: number) {
-    if (!window.confirm(t("cancelConfirm"))) return;
+  async function cancelPosted(documentId: number) {
+    if (!(await ask({ message: `${t("cancelConfirm")} #${documentId}`, confirmLabel: t("cancel"), danger: true }))) return;
     api.cancelDocument(documentId)
       .then(() => {
         showToast("success", t("cancelledSuccess"));
@@ -243,6 +245,7 @@ export function Documents() {
 
   return (
     <div className="document-registry">
+      {dialog}
       <div className="document-registry-heading">
         <div><h1>{t("documents")}</h1><span>{t("documentRegistryHint")}</span></div>
         <button className="button primary" disabled={!can("documents.create")} onClick={() => setDraftOpen((current) => !current)} aria-expanded={draftOpen} aria-controls="document-draft-form">{draftOpen ? t("close") : t("createDocument")}</button>
@@ -308,7 +311,7 @@ export function Documents() {
       <section className="document-registry-panel panel" aria-label={t("documentRegistry")}>
       <div className="document-registry-title"><h2>{t("documentRegistry")}</h2><span>{total}</span></div>
       <div className="document-registry-filters">
-        <input className="search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder={t("search")} />
+        <input className="search" aria-label={t("search")} value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder={t("search")} />
         <select aria-label={`${t("filter")}: ${t("type")}`} value={typeFilter} onChange={(event) => { setTypeFilter(event.target.value); setPage(0); }}>
           <option value="">{t("all")}: {t("type")}</option>
           <option value="incoming">{t("incoming")}</option>
@@ -330,6 +333,7 @@ export function Documents() {
           <option value="status">{t("status")}</option>
         </select>
         <button className="button" aria-label={t("sortDirection")} onClick={() => { setSortOrder((current) => current === "asc" ? "desc" : "asc"); setPage(0); }}>{sortOrder === "asc" ? "↑" : "↓"}</button>
+        {search || typeFilter || statusFilter || sortBy !== "document_date" || sortOrder !== "desc" ? <button className="button" onClick={() => { setSearch(""); setTypeFilter(""); setStatusFilter(""); setSortBy("document_date"); setSortOrder("desc"); setPage(0); }}>{t("resetFilters")}</button> : null}
       </div>
       <DataTable<Document>
         rows={rows}

@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { useAuth } from "../auth";
 import { DataTable } from "../components/DataTable";
+import { useConfirmDialog } from "../components/ConfirmDialog";
 import { PageScaffold } from "../components/PageScaffold";
 import { formatCode, formatDate, formatMoney, StatusBadge } from "../format";
 import { useI18n } from "../i18n";
@@ -17,6 +18,8 @@ import {
 } from "../lib/api";
 
 type AllocationValues = Record<number, string>;
+const PAGE_SIZE = 25;
+type PaymentSort = "payment_date" | "id" | "amount" | "status";
 
 function allocationInputs(values: AllocationValues): PaymentAllocationInput[] {
   return Object.entries(values)
@@ -27,7 +30,16 @@ function allocationInputs(values: AllocationValues): PaymentAllocationInput[] {
 export function Payments() {
   const { t } = useI18n();
   const { can } = useAuth();
+  const { ask, dialog } = useConfirmDialog();
   const [rows, setRows] = useState<Payment[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(0);
+  const [journalSearch, setJournalSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
+  const [sortBy, setSortBy] = useState<PaymentSort>("payment_date");
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
+  const loadRequest = useRef(0);
   const [partners, setPartners] = useState<Partner[]>([]);
   const [balances, setBalances] = useState<PartnerBalance[]>([]);
   const [allocationOptions, setAllocationOptions] = useState<PaymentAllocationOption[]>([]);
@@ -127,9 +139,24 @@ export function Payments() {
   }
 
   function load() {
-    api.payments()
-      .then(setRows)
-      .catch((err) => setError(err instanceof Error ? err.message : t("apiLoadPaymentsError")));
+    const requestId = ++loadRequest.current;
+    api.paymentPage({ offset: page * PAGE_SIZE, limit: PAGE_SIZE, search: journalSearch, status: statusFilter, payment_type: typeFilter, sort_by: sortBy, sort_order: sortOrder })
+      .then((result) => {
+        if (requestId !== loadRequest.current) return;
+        if (result.total === 0 && page > 0) {
+          setPage(0);
+          return;
+        }
+        if (result.total > 0 && page * PAGE_SIZE >= result.total) {
+          setPage(Math.max(0, Math.ceil(result.total / PAGE_SIZE) - 1));
+          return;
+        }
+        setRows(result.items);
+        setTotal(result.total);
+      })
+      .catch((err) => {
+        if (requestId === loadRequest.current) setError(err instanceof Error ? err.message : t("apiLoadPaymentsError"));
+      });
   }
 
   function resetForm() {
@@ -236,16 +263,18 @@ export function Payments() {
     setAllocations(next);
   }
 
-  function post(id: number) {
+  async function post(id: number) {
+    if (!(await ask({ message: t("postPaymentConfirm").replace("{id}", String(id)), confirmLabel: t("post") }))) return;
     api.postPayment(id).then(load).catch((err) => setError(err instanceof Error ? err.message : t("apiPostPaymentError")));
   }
 
-  function cancel(id: number) {
+  async function cancel(id: number) {
+    if (!(await ask({ message: t("cancelPaymentConfirm").replace("{id}", String(id)), confirmLabel: t("cancel"), danger: true }))) return;
     api.cancelPayment(id).then(load).catch((err) => setError(err instanceof Error ? err.message : t("apiCancelPaymentError")));
   }
 
-  function removeDraft(id: number) {
-    if (!window.confirm(t("deleteDraftConfirm"))) return;
+  async function removeDraft(id: number) {
+    if (!(await ask({ message: `${t("deleteDraftConfirm")} #${id}`, confirmLabel: t("deleteDraft"), danger: true }))) return;
     api.deletePayment(id).then(() => {
       if (editingId === id) resetForm();
       load();
@@ -253,16 +282,20 @@ export function Payments() {
   }
 
   useEffect(() => {
-    load();
-  }, []);
+    const timeout = window.setTimeout(load, 250);
+    return () => window.clearTimeout(timeout);
+  }, [page, journalSearch, statusFilter, typeFilter, sortBy, sortOrder]);
+
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
     <PageScaffold title={t("payments")}>
+      {dialog}
       <div className="workspace-command-bar">
         <button className="button primary" disabled={!can("payments.create")} onClick={() => { resetForm(); setEditorOpen(true); }} aria-expanded={editorOpen}>
           {t("createPayment")}
         </button>
-        <span>{t("payments")}: {rows.length}</span>
+        <span>{t("payments")}: {total}</span>
       </div>
       {editorOpen ? (
       <div className="panel payment-editor" style={{ marginBottom: 10 }}>
@@ -381,20 +414,34 @@ export function Payments() {
       </div>
       ) : null}
       {error ? <p className="panel error-panel">{error}</p> : null}
+      <div className="panel toolbar journal-toolbar">
+        <input className="search" aria-label={t("search")} value={journalSearch} onChange={(event) => { setJournalSearch(event.target.value); setPage(0); }} placeholder={t("search")} />
+        <select aria-label={`${t("filter")}: ${t("status")}`} value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(0); }}>
+          <option value="">{t("all")}: {t("status")}</option><option value="draft">{t("draft")}</option><option value="posted">{t("posted")}</option><option value="cancelled">{t("cancelled")}</option>
+        </select>
+        <select aria-label={`${t("filter")}: ${t("type")}`} value={typeFilter} onChange={(event) => { setTypeFilter(event.target.value); setPage(0); }}>
+          <option value="">{t("all")}: {t("type")}</option><option value="customer_payment">{t("customerPayment")}</option><option value="supplier_payment">{t("supplierPayment")}</option><option value="refund">{t("refund")}</option>
+        </select>
+        <select aria-label={t("sortBy")} value={sortBy} onChange={(event) => { setSortBy(event.target.value as PaymentSort); setPage(0); }}>
+          <option value="payment_date">{t("date")}</option><option value="id">ID</option><option value="amount">{t("amount")}</option><option value="status">{t("status")}</option>
+        </select>
+        <button className="button" aria-label={t("sortDirection")} onClick={() => { setSortOrder((current) => current === "asc" ? "desc" : "asc"); setPage(0); }}>{sortOrder === "asc" ? "↑" : "↓"}</button>
+        {journalSearch || statusFilter || typeFilter || sortBy !== "payment_date" || sortOrder !== "desc" ? <button className="button" onClick={() => { setJournalSearch(""); setStatusFilter(""); setTypeFilter(""); setSortBy("payment_date"); setSortOrder("desc"); setPage(0); }}>{t("resetFilters")}</button> : null}
+      </div>
       <DataTable<Payment>
         rows={rows}
         emptyMessage={t("noPayments")}
-        searchable
+        pageSize={PAGE_SIZE}
         columns={[
-          { key: "payment_date", header: t("date"), sortable: true, render: (row) => formatDate(row.payment_date) },
-          { key: "partner_name", header: t("partner"), sortable: true },
-          { key: "document_number", header: t("documents"), sortable: true },
-          { key: "payment_type", header: t("type"), sortable: true, render: (row) => formatCode(row.payment_type, t) },
-          { key: "amount", header: t("amount"), sortable: true, render: (row) => formatMoney(row.amount) },
-          { key: "allocated_amount", header: t("allocated"), sortable: true, render: (row) => formatMoney(row.allocated_amount) },
-          { key: "unallocated_amount", header: t("advance"), sortable: true, render: (row) => formatMoney(row.unallocated_amount) },
-          { key: "method", header: t("method"), sortable: true, render: (row) => formatCode(row.method, t) },
-          { key: "status", header: t("status"), sortable: true, render: (row) => <StatusBadge status={row.status} label={formatCode(row.status, t)} /> },
+          { key: "payment_date", header: t("date"), render: (row) => formatDate(row.payment_date) },
+          { key: "partner_name", header: t("partner") },
+          { key: "document_number", header: t("documents") },
+          { key: "payment_type", header: t("type"), render: (row) => formatCode(row.payment_type, t) },
+          { key: "amount", header: t("amount"), render: (row) => formatMoney(row.amount) },
+          { key: "allocated_amount", header: t("allocated"), render: (row) => formatMoney(row.allocated_amount) },
+          { key: "unallocated_amount", header: t("advance"), render: (row) => formatMoney(row.unallocated_amount) },
+          { key: "method", header: t("method"), render: (row) => formatCode(row.method, t) },
+          { key: "status", header: t("status"), render: (row) => <StatusBadge status={row.status} label={formatCode(row.status, t)} /> },
           {
             key: "cash_operation_status",
             header: t("cash"),
@@ -404,17 +451,20 @@ export function Payments() {
             key: "actions",
             header: t("actions"),
             render: (row) => (
-              <div style={{ display: "flex", gap: 6 }}>
-                <button className="button" title={!can("payments.update") ? t("noPermission") : ""} disabled={row.status !== "draft" || !can("payments.update")} onClick={() => edit(row)}>{t("edit")}</button>
-                <button data-testid={`payment-post-${row.id}`} className="button" title={!can("payments.post") ? t("noPermission") : ""} disabled={row.status !== "draft" || !can("payments.post")} onClick={() => post(row.id)}>{t("post")}</button>
-                <button className="button" title={!canAllocate ? t("noPermission") : ""} disabled={row.status !== "posted" || row.payment_type === "refund" || !canAllocate} onClick={() => editAllocations(row)}>{t("allocate")}</button>
-                <button className="button" title={!can("payments.cancel") ? t("noPermission") : ""} disabled={row.status !== "posted" || !can("payments.cancel")} onClick={() => cancel(row.id)}>{t("cancel")}</button>
-                <button className="button" title={!can("payments.delete") ? t("noPermission") : ""} disabled={row.status !== "draft" || !can("payments.delete")} onClick={() => removeDraft(row.id)}>{t("deleteDraft")}</button>
+              <div className="payment-row-actions">
+                {row.status === "draft" && can("payments.update") ? <button className="button" onClick={() => edit(row)}>{t("edit")}</button> : null}
+                {row.status === "draft" && can("payments.post") ? <button data-testid={`payment-post-${row.id}`} className="button primary" onClick={() => post(row.id)}>{t("post")}</button> : null}
+                {row.status === "posted" && row.payment_type !== "refund" && canAllocate ? <button className="button" onClick={() => editAllocations(row)}>{t("allocate")}</button> : null}
+                {(row.status === "posted" && can("payments.cancel")) || (row.status === "draft" && can("payments.delete")) ? <details className="row-more-actions"><summary className="button">{t("moreActions")}</summary><div>
+                  {row.status === "posted" && can("payments.cancel") ? <button className="button" onClick={() => cancel(row.id)}>{t("cancel")}</button> : null}
+                  {row.status === "draft" && can("payments.delete") ? <button className="button" onClick={() => removeDraft(row.id)}>{t("deleteDraft")}</button> : null}
+                </div></details> : null}
               </div>
             )
           }
         ]}
       />
+      {pageCount > 1 ? <div className="panel table-footer"><span>{page + 1} / {pageCount} · {t("total")}: {total}</span><span><button className="button" disabled={page === 0} onClick={() => setPage((current) => Math.max(0, current - 1))}>‹</button><button className="button" disabled={page >= pageCount - 1} onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}>›</button></span></div> : null}
     </PageScaffold>
   );
 }

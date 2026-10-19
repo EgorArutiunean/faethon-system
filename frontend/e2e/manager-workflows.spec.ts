@@ -50,6 +50,8 @@ type ApiOverrides = {
   currentUser?: Record<string, unknown>;
   onChangePassword?: () => void;
   warehouseTasks?: Array<Record<string, unknown>>;
+  onCreatePartner?: (payload: Record<string, unknown>) => void;
+  paymentRows?: Array<Record<string, unknown>>;
 };
 
 async function mockManagerApi(page: Page, overrides: ApiOverrides = {}) {
@@ -155,6 +157,12 @@ async function mockManagerApi(page: Page, overrides: ApiOverrides = {}) {
       await route.fulfill({ json: [supplier, customer] });
       return;
     }
+    if (path.endsWith("/partners") && request.method() === "POST") {
+      const payload = request.postDataJSON() as Record<string, unknown>;
+      overrides.onCreatePartner?.(payload);
+      await route.fulfill({ json: { ...payload, id: 9 } });
+      return;
+    }
     if (/\/partners\/\d+$/.test(path)) {
       await route.fulfill({ json: path.endsWith("/2") ? customer : supplier });
       return;
@@ -187,6 +195,13 @@ async function mockManagerApi(page: Page, overrides: ApiOverrides = {}) {
     }
     if (path.endsWith("/cash/balance")) {
       await route.fulfill({ json: { balance: "0.00" } });
+      return;
+    }
+    if (path.endsWith("/payments/page")) {
+      const search = new URL(request.url()).searchParams.get("search")?.toLowerCase() ?? "";
+      const status = new URL(request.url()).searchParams.get("status") ?? "";
+      const rows = (overrides.paymentRows ?? []).filter((item) => (!search || String(item.partner_name).toLowerCase().includes(search)) && (!status || item.status === status));
+      await route.fulfill({ json: { items: rows, total: rows.length, offset: 0, limit: 25 } });
       return;
     }
     if (path.endsWith("/logistics/tasks")) {
@@ -439,6 +454,58 @@ test("M03d: работник склада видит свои задания и 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
+test("CAT-02: ИНН сохраняется, фильтры сбрасываются", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let created: Record<string, unknown> | null = null;
+  await mockManagerApi(page, { onCreatePartner: (payload) => { created = payload; } });
+  await loginAsManager(page);
+  await page.goto("/partners", { waitUntil: "domcontentloaded" });
+
+  await expect(page.getByLabel("ИНН")).toHaveCount(0);
+  await page.getByRole("button", { name: "Создать" }).first().click();
+  await page.getByLabel("Наименование").fill("Длинное название тестового контрагента");
+  await page.getByLabel("ИНН").fill("TIN-12345");
+  await page.getByRole("button", { name: "Создать" }).last().click();
+  await expect.poll(() => created?.tax_id).toBe("TIN-12345");
+  await expect(page.getByLabel("ИНН")).toHaveCount(0);
+
+  await page.getByRole("combobox", { name: "Фильтр: Тип контрагента" }).selectOption("customer");
+  await expect(page.getByRole("button", { name: "Сбросить фильтры" })).toBeVisible();
+  await page.getByRole("button", { name: "Сбросить фильтры" }).click();
+  await expect(page.getByRole("combobox", { name: "Фильтр: Тип контрагента" })).toHaveValue("");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test("FIN-01: поиск и фильтр оплат обращаются к журналу", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockManagerApi(page, { paymentRows: [{
+    id: 77,
+    partner_id: customer.id,
+    partner_name: "Удалённый клиент",
+    payment_date: "2026-07-24",
+    payment_type: "customer_payment",
+    status: "posted",
+    amount: "500.00",
+    allocated_amount: "0.00",
+    unallocated_amount: "500.00",
+    method: "cash",
+    allocations: [],
+  }] });
+  await loginAsManager(page);
+  await page.goto("/payments", { waitUntil: "domcontentloaded" });
+  await page.getByRole("textbox", { name: "Поиск" }).fill("Удалённый");
+  await expect(page.getByText("Удалённый клиент")).toBeVisible();
+  await page.getByRole("combobox", { name: "Фильтр: Статус" }).selectOption("draft");
+  await expect(page.getByText("Удалённый клиент")).toHaveCount(0);
+  await page.getByRole("button", { name: "Сбросить фильтры" }).click();
+  await expect(page.getByText("Удалённый клиент")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByText("Ещё").click();
+  await page.getByRole("button", { name: "Отменить" }).last().click();
+  await expect(page.getByRole("dialog", { name: "Подтверждение действия" })).toContainText("№77");
+  await page.getByRole("dialog", { name: "Подтверждение действия" }).getByRole("button", { name: "Не выполнять" }).click();
+});
+
 test("M04: нехватка остатка не проводит расходный документ", async ({ page }) => {
   let postAttempted = false;
   await mockManagerApi(page, {
@@ -468,8 +535,9 @@ test("M04: нехватка остатка не проводит расходн�
   await loginAsManager(page);
   await page.goto("/documents/42", { waitUntil: "domcontentloaded" });
 
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByTestId("document-post").click();
+  await expect(page.getByRole("dialog", { name: "Подтверждение действия" })).toContainText("OUT-000042");
+  await page.getByRole("dialog", { name: "Подтверждение действия" }).getByRole("button", { name: "Провести" }).click();
 
   await expect(page.getByText("Недостаточно остатка", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Черновик", { exact: true })).toBeVisible();

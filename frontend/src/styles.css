@@ -1964,6 +1964,20 @@ textarea {
 .workspace-command-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .workspace-command-bar span { color: #62736f; font-size: 13px; }
 .workspace-form-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.confirm-dialog { width: min(420px, calc(100vw - 28px)); padding: 20px; border: 1px solid #ccd6cf; border-radius: 8px; background: #fff; color: #253944; box-shadow: 0 18px 60px #17292242; }
+.confirm-dialog::backdrop { background: #15262682; }
+.confirm-dialog h2 { margin: 0 0 10px; font-size: 18px; }
+.confirm-dialog p { margin: 0 0 20px; line-height: 1.45; }
+.confirm-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.confirm-dialog .button.danger { background: #ad3f35; border-color: #ad3f35; color: #fff; }
+.payment-row-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.row-more-actions { position: relative; }
+.row-more-actions summary { display: inline-flex; align-items: center; cursor: pointer; list-style: none; }
+.row-more-actions summary::-webkit-details-marker { display: none; }
+.row-more-actions > div { position: absolute; z-index: 5; right: 0; min-width: 140px; padding: 6px; border: 1px solid #d5ded7; border-radius: 5px; background: #fff; box-shadow: 0 5px 18px #24382f26; }
+.row-more-actions > div .button { width: 100%; text-align: left; }
+.journal-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 10px; margin-bottom: 10px; }
+.journal-toolbar select { min-width: 120px; height: 34px; padding: 0 8px; border: 1px solid #bdc9c6; border-radius: 4px; background: #fff; color: #30434e; }
 .document-unsaved { flex: 0 0 auto; padding: 5px 8px; border-radius: 4px; background: #fff2d6; color: #845b12; font-size: 12px; }
 .field [aria-invalid="true"] { border-color: #c85b52; box-shadow: 0 0 0 1px #c85b52; }
 .field-error { display: block; margin-top: 4px; color: #a53a31; font-size: 11px; }
@@ -1975,6 +1989,7 @@ textarea {
   .mobile-table-sort { display: flex; align-items: end; gap: 8px; padding: 10px; background: #f8faf7; }
   .mobile-table-sort label { display: grid; gap: 4px; flex: 1; color: #607277; font-size: 12px; }
   .mobile-table-sort select { width: 100%; height: 34px; border: 1px solid #bdc9c6; border-radius: 4px; background: #fff; color: #30434e; }
+  .row-more-actions > div { position: static; box-shadow: none; }
 }
 
 @media (max-width: 650px) {

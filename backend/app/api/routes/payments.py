@@ -1,21 +1,75 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
+from sqlalchemy import String, asc, cast, desc, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import require_permission
 from app.db.session import get_db
 from app.models.accounting import Payment, PaymentAllocation
+from app.models.documents import Document
 from app.models.identity import User
+from app.models.partners import Partner
 from app.schemas.payments import (
     PaymentAllocationOption,
     PaymentAllocationReplace,
     PaymentCreate,
     PaymentRead,
+    PaymentPage,
     PaymentUpdate,
 )
 from app.services import payments_service
 
 router = APIRouter(prefix="/payments", tags=["payments"])
+
+
+@router.get(
+    "/page",
+    response_model=PaymentPage,
+    dependencies=[Depends(require_permission("payments.read"))],
+)
+def page_payments(
+    db: Session = Depends(get_db),
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=25, ge=1, le=100),
+    search: str | None = Query(default=None, max_length=200),
+    status: Literal["draft", "posted", "cancelled"] | None = None,
+    payment_type: Literal["customer_payment", "supplier_payment", "refund"] | None = None,
+    sort_by: Literal["payment_date", "id", "amount", "status"] = "payment_date",
+    sort_order: Literal["asc", "desc"] = "desc",
+):
+    filters = []
+    normalized_search = search.strip() if search else ""
+    if normalized_search:
+        pattern = f"%{normalized_search}%"
+        filters.append(or_(
+            cast(Payment.id, String).ilike(pattern),
+            Payment.partner.has(Partner.name.ilike(pattern)),
+            Payment.document.has(Document.number.ilike(pattern)),
+            Payment.allocations.any(PaymentAllocation.document.has(Document.number.ilike(pattern))),
+        ))
+    if status:
+        filters.append(Payment.status == status)
+    if payment_type:
+        filters.append(Payment.payment_type == payment_type)
+
+    total = db.scalar(select(func.count(Payment.id)).where(*filters)) or 0
+    sort_column = getattr(Payment, sort_by)
+    order = desc(sort_column) if sort_order == "desc" else asc(sort_column)
+    stmt = (
+        select(Payment)
+        .options(
+            selectinload(Payment.partner),
+            selectinload(Payment.document),
+            selectinload(Payment.cash_operations),
+            selectinload(Payment.allocations).selectinload(PaymentAllocation.document),
+        )
+        .where(*filters)
+        .order_by(order, Payment.id.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    return PaymentPage(items=list(db.scalars(stmt).all()), total=total, offset=offset, limit=limit)
 
 
 @router.get(

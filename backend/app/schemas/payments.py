@@ -61,6 +61,13 @@ class PaymentRead(PaymentBase, Timestamped):
     unallocated_amount: Decimal = Decimal("0")
 
 
+class PaymentPage(BaseModel):
+    items: list[PaymentRead]
+    total: int
+    offset: int
+    limit: int
+
+
 class PaymentAllocationReplace(BaseModel):
     allocations: list[PaymentAllocationInput]
 

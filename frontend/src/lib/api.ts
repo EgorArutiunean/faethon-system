@@ -53,6 +53,7 @@ export type Partner = {
   name: string;
   partner_type: "customer" | "supplier" | "both";
   phone?: string | null;
+  tax_id?: string | null;
   is_active: boolean;
 };
 
@@ -228,6 +229,17 @@ export type Payment = {
   allocations: PaymentAllocation[];
   allocated_amount: string;
   unallocated_amount: string;
+};
+
+export type PaymentPage = { items: Payment[]; total: number; offset: number; limit: number };
+export type PaymentPageParams = {
+  offset?: number;
+  limit?: number;
+  search?: string;
+  status?: string;
+  payment_type?: string;
+  sort_by?: "payment_date" | "id" | "amount" | "status";
+  sort_order?: "asc" | "desc";
 };
 
 export type PartnerBalance = {
@@ -642,6 +654,15 @@ export const api = {
   stockBalances: (params = "") => request<StockBalance[]>(`/stock/balances${params}`),
   stockMovements: (params = "") => request<StockMovement[]>(`/stock/movements${params}`),
   payments: () => request<Payment[]>("/payments"),
+  paymentPage: (params: PaymentPageParams = {}) => {
+    const query = new URLSearchParams({ offset: String(params.offset ?? 0), limit: String(params.limit ?? 25) });
+    if (params.search?.trim()) query.set("search", params.search.trim());
+    if (params.status) query.set("status", params.status);
+    if (params.payment_type) query.set("payment_type", params.payment_type);
+    if (params.sort_by) query.set("sort_by", params.sort_by);
+    if (params.sort_order) query.set("sort_order", params.sort_order);
+    return request<PaymentPage>(`/payments/page?${query.toString()}`);
+  },
   createPayment: (payload: PaymentWrite) =>
     request<Payment>("/payments", { method: "POST", body: JSON.stringify(payload) }),
   updatePayment: (id: number, payload: Partial<PaymentWrite>) =>

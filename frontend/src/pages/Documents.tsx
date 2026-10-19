@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { DataTable } from "../components/DataTable";
-import { PageScaffold } from "../components/PageScaffold";
 import { useAuth } from "../auth";
 import { formatCode, formatDate, formatMoney, StatusBadge } from "../format";
 import { useI18n } from "../i18n";
@@ -38,6 +37,7 @@ export function Documents() {
   const [error, setError] = useState("");
   const [searchParams] = useSearchParams();
   const requestedType = searchParams.get("create");
+  const [draftOpen, setDraftOpen] = useState(isDraftDocumentType(requestedType));
   const [draftForm, setDraftForm] = useState({
     document_type: isDraftDocumentType(requestedType) ? requestedType : "incoming" as DraftDocumentType,
     number: "",
@@ -47,6 +47,13 @@ export function Documents() {
     partner_id: ""
   });
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (isDraftDocumentType(requestedType)) {
+      setDocumentType(requestedType);
+      setDraftOpen(true);
+    }
+  }, [requestedType]);
 
   const partnersForType = useMemo(() => {
     if (draftForm.document_type === "incoming") {
@@ -235,8 +242,14 @@ export function Documents() {
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
-    <PageScaffold title={t("documents")}>
-      <div className="panel form-grid" style={{ marginBottom: 10 }}>
+    <div className="document-registry">
+      <div className="document-registry-heading">
+        <div><h1>{t("documents")}</h1><span>{t("documentRegistryHint")}</span></div>
+        <button className="button primary" disabled={!can("documents.create")} onClick={() => setDraftOpen((current) => !current)} aria-expanded={draftOpen} aria-controls="document-draft-form">{draftOpen ? t("close") : t("createDocument")}</button>
+      </div>
+      {draftOpen ? <section className="panel document-draft-section" id="document-draft-form" aria-label={t("createDocument")}>
+        <div className="document-section-title"><h2>{t("createDocument")}</h2></div>
+        <div className="document-draft-grid form-grid">
         <div className="field">
           <label>{t("type")}</label>
           <select data-testid="draft-document-type" value={draftForm.document_type} onChange={(event) => setDocumentType(event.target.value as DraftDocumentType)}>
@@ -253,10 +266,6 @@ export function Documents() {
         <div className="field">
           <label>{t("date")}</label>
           <input type="date" value={draftForm.document_date} onChange={(event) => setDraftForm({ ...draftForm, document_date: event.target.value })} />
-        </div>
-        <div className="field">
-          <label>{t("status")}</label>
-          <input value={t("draft")} readOnly />
         </div>
         <div className="field">
           <label>{draftForm.document_type === "transfer" ? t("sourceWarehouse") : t("warehouse")}</label>
@@ -292,54 +301,53 @@ export function Documents() {
             </div>
           </>
         ) : null}
-      </div>
-      <div className="toolbar">
-        <button data-testid="draft-document-create" className="button primary" title={!can("documents.create") ? t("noPermission") : ""} disabled={!can("documents.create")} onClick={createDraft}>{t("createDocument")}</button>
-      </div>
+        </div>
+        <div className="document-draft-actions"><button data-testid="draft-document-create" className="button primary" title={!can("documents.create") ? t("noPermission") : ""} disabled={!can("documents.create")} onClick={createDraft}>{t("createDocument")}</button></div>
+      </section> : null}
       {error ? <div className="panel error-panel">{error}</div> : null}
-      <div className="panel toolbar" style={{ padding: "8px 10px", marginBottom: 10 }}>
+      <section className="document-registry-panel panel" aria-label={t("documentRegistry")}>
+      <div className="document-registry-title"><h2>{t("documentRegistry")}</h2><span>{total}</span></div>
+      <div className="document-registry-filters">
         <input className="search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder={t("search")} />
-        <select value={typeFilter} onChange={(event) => { setTypeFilter(event.target.value); setPage(0); }}>
+        <select aria-label={`${t("filter")}: ${t("type")}`} value={typeFilter} onChange={(event) => { setTypeFilter(event.target.value); setPage(0); }}>
           <option value="">{t("all")}: {t("type")}</option>
           <option value="incoming">{t("incoming")}</option>
           <option value="outgoing">{t("outgoing")}</option>
           <option value="adjustment">{t("adjustment")}</option>
           <option value="transfer">{t("transfer")}</option>
         </select>
-        <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(0); }}>
+        <select aria-label={`${t("filter")}: ${t("status")}`} value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(0); }}>
           <option value="">{t("all")}: {t("status")}</option>
           <option value="draft">{t("draft")}</option>
           <option value="posted">{t("posted")}</option>
           <option value="cancelled">{t("cancelled")}</option>
         </select>
-        <select value={sortBy} onChange={(event) => { setSortBy(event.target.value as DocumentSort); setPage(0); }}>
+        <select aria-label={t("sortBy")} value={sortBy} onChange={(event) => { setSortBy(event.target.value as DocumentSort); setPage(0); }}>
           <option value="document_date">{t("date")}</option>
           <option value="id">ID</option>
           <option value="number">{t("number")}</option>
           <option value="total_amount">{t("total")}</option>
           <option value="status">{t("status")}</option>
         </select>
-        <button className="button" onClick={() => { setSortOrder((current) => current === "asc" ? "desc" : "asc"); setPage(0); }}>{sortOrder === "asc" ? "↑" : "↓"}</button>
+        <button className="button" aria-label={t("sortDirection")} onClick={() => { setSortOrder((current) => current === "asc" ? "desc" : "asc"); setPage(0); }}>{sortOrder === "asc" ? "↑" : "↓"}</button>
       </div>
       <DataTable<Document>
         rows={rows}
         emptyMessage={t("noDocuments")}
         pageSize={PAGE_SIZE}
         columns={[
-          { key: "id", header: "ID", render: (row) => <Link to={`/documents/${row.id}`}>{row.id}</Link> },
           { key: "document_type", header: t("type"), render: (row) => formatCode(row.document_type, t) },
-          { key: "number", header: t("number") },
+          { key: "number", header: t("number"), render: (row) => <Link to={`/documents/${row.id}`}>{row.number || `#${row.id}`}</Link> },
           { key: "document_date", header: t("date"), render: (row) => formatDate(row.document_date) },
           { key: "status", header: t("status"), render: (row) => <StatusBadge status={row.status} label={formatCode(row.status, t)} /> },
           { key: "partner_name", header: t("partner") },
-          { key: "warehouse_name", header: t("warehouse") },
-          { key: "destination_warehouse_name", header: t("destinationWarehouse") },
+          { key: "warehouse_name", header: t("warehouse"), render: (row) => row.destination_warehouse_name ? `${row.warehouse_name ?? ""} → ${row.destination_warehouse_name}` : row.warehouse_name ?? "" },
           { key: "total_amount", header: t("total"), render: (row) => formatMoney(row.total_amount) },
           {
             key: "actions",
             header: t("actions"),
             render: (row) => (
-              <div style={{ display: "flex", gap: 6 }}>
+              <div className="document-row-actions">
                 <Link className="button" to={`/documents/${row.id}`}>{t("open")}</Link>
                 <button className="button" title={!can("documents.read") ? t("noPermission") : ""} disabled={!can("documents.read")} onClick={() => printDocument(row.id)}>{t("print")}</button>
                 {row.status === "draft" ? (
@@ -354,7 +362,7 @@ export function Documents() {
         ]}
       />
       {pageCount > 1 ? (
-        <div className="panel table-footer">
+        <div className="table-footer">
           <span>{page + 1} / {pageCount} · {t("total")}: {total}</span>
           <span>
             <button className="button" disabled={page === 0} onClick={() => setPage((current) => Math.max(0, current - 1))}>‹</button>
@@ -362,6 +370,7 @@ export function Documents() {
           </span>
         </div>
       ) : null}
-    </PageScaffold>
+      </section>
+    </div>
   );
 }

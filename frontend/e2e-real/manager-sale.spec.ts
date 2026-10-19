@@ -130,6 +130,7 @@ async function createDraftThroughUi(
   destinationWarehouseId?: number,
 ) {
   await page.goto("/documents", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Создать документ" }).first().click();
   await page.getByTestId("draft-document-type").selectOption(documentType);
   await page.getByTestId("draft-document-warehouse").selectOption(String(warehouseId));
   if (destinationWarehouseId) {

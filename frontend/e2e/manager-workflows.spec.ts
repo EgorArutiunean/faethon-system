@@ -318,6 +318,20 @@ test("M03: документ и навигация доступны на узко
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
+test("M03a: журнал документов показывает фильтры и раскрывает создание", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockManagerApi(page);
+  await loginAsManager(page);
+  await page.goto("/documents", { waitUntil: "domcontentloaded" });
+
+  await expect(page.getByRole("region", { name: "Журнал документов" })).toBeVisible();
+  await expect(page.getByTestId("draft-document-type")).toHaveCount(0);
+  await page.getByRole("button", { name: "Создать документ" }).first().click();
+  await expect(page.getByTestId("draft-document-type")).toBeVisible();
+  await expect(page.getByTestId("draft-document-warehouse")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
 test("M04: нехватка остатка не проводит расходный документ", async ({ page }) => {
   let postAttempted = false;
   await mockManagerApi(page, {

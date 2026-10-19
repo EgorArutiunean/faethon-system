@@ -4,6 +4,11 @@ type Language = "en" | "ru";
 
 const dictionary = {
   en: {
+    close: "Close",
+    documentRegistry: "Document register",
+    documentRegistryHint: "Incoming, outgoing, transfers and adjustments",
+    sortBy: "Sort by",
+    sortDirection: "Sort direction",
     documentDetails: "Document details",
     documentLines: "Items",
     moreActions: "More actions",
@@ -362,6 +367,11 @@ const dictionary = {
     no: "No",
   },
   ru: {
+    close: "Закрыть",
+    documentRegistry: "Журнал документов",
+    documentRegistryHint: "Приходы, расходы, перемещения и корректировки",
+    sortBy: "Сортировать по",
+    sortDirection: "Направление сортировки",
     documentDetails: "Реквизиты документа",
     documentLines: "Товары и суммы",
     moreActions: "Ещё действия",

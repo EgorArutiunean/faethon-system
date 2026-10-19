@@ -4,6 +4,13 @@ type Language = "en" | "ru";
 
 const dictionary = {
   en: {
+    sectionHome: "Home",
+    sectionSales: "Sales",
+    sectionCatalog: "Directories",
+    sectionWarehouse: "Warehouse",
+    sectionFinance: "Finance",
+    sectionReports: "Reports",
+    sectionSettings: "Settings",
     actions: "Actions",
     active: "Active",
     activeUser: "Active",
@@ -352,6 +359,13 @@ const dictionary = {
     no: "No",
   },
   ru: {
+    sectionHome: "Главное",
+    sectionSales: "Продажи",
+    sectionCatalog: "Справочники",
+    sectionWarehouse: "Склад",
+    sectionFinance: "Деньги",
+    sectionReports: "Отчёты",
+    sectionSettings: "Настройки",
     actions: "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044f",
     active: "\u0410\u043a\u0442\u0438\u0432\u0435\u043d",
     activeUser: "\u0410\u043a\u0442\u0438\u0432\u0435\u043d",

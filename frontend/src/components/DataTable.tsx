@@ -65,7 +65,7 @@ export function DataTable<T extends object>({
           <input className="search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder={t("search")} />
         </div>
       ) : null}
-      <table className="data-table">
+      <table className="data-table responsive-data-table">
         <thead>
           <tr>
             {columns.map((column) => (
@@ -83,7 +83,7 @@ export function DataTable<T extends object>({
           {visibleRows.map((row, index) => (
             <tr key={String("id" in row ? row.id : index)}>
               {columns.map((column) => (
-                <td key={String(column.key)}>
+                <td key={String(column.key)} data-label={column.header}>
                   {column.render ? column.render(row) : String(cellValue(row, column.key) ?? "")}
                 </td>
               ))}

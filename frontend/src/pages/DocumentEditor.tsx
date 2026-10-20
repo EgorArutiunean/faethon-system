@@ -30,6 +30,9 @@ export function DocumentEditor() {
   const [quantity, setQuantity] = useState("1");
   const [price, setPrice] = useState("0");
   const [productSearch, setProductSearch] = useState("");
+  const [productOptionsOpen, setProductOptionsOpen] = useState(false);
+  const [productOptionsLoading, setProductOptionsLoading] = useState(true);
+  const [activeProductIndex, setActiveProductIndex] = useState(-1);
   const [partnerSearch, setPartnerSearch] = useState("");
   const [stockBalance, setStockBalance] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -169,16 +172,22 @@ export function DocumentEditor() {
 
   useEffect(() => {
     let active = true;
+    setProductOptionsLoading(true);
     const timeout = window.setTimeout(() => {
       api.productOptions(productSearch)
         .then((rows) => {
           if (!active) return;
+          setProductOptionsLoading(false);
           setProducts((current) => {
             const selected = current.find((item) => String(item.id) === productId);
             return selected && !rows.some((item) => item.id === selected.id) ? [selected, ...rows] : rows;
           });
         })
-        .catch(() => active && setProducts([]));
+        .catch(() => {
+          if (!active) return;
+          setProductOptionsLoading(false);
+          setProducts([]);
+        });
     }, 250);
     return () => {
       active = false;
@@ -222,6 +231,9 @@ export function DocumentEditor() {
   function setSelectedProduct(nextProductId: string) {
     setProductId(nextProductId);
     const product = products.find((item) => String(item.id) === nextProductId);
+    setProductSearch(product ? `${product.name}${product.sku ? ` (${product.sku})` : ""}` : "");
+    setProductOptionsOpen(false);
+    setActiveProductIndex(-1);
     if (product?.base_price !== undefined && product.base_price !== null) {
       setPrice(String(product.base_price));
     }
@@ -347,6 +359,7 @@ export function DocumentEditor() {
         : current.map((line) => line.id === editingCorrectionLineId ? correctedLine : line));
       setEditingCorrectionLineId(null);
       setProductId("");
+      setProductSearch("");
       setQuantity("1");
       setPrice("0");
       showToast("success", t(editingCorrectionLineId === null ? "lineAddedToCorrection" : "lineUpdatedInCorrection"));
@@ -357,6 +370,7 @@ export function DocumentEditor() {
       .then(() => {
         showToast("success", t("saved"));
         setProductId("");
+        setProductSearch("");
         setQuantity("1");
         setPrice("0");
         load();
@@ -479,6 +493,7 @@ export function DocumentEditor() {
   function editCorrectionLine(line: DocumentLine) {
     setEditingCorrectionLineId(line.id);
     setProductId(String(line.product_id));
+    setProductSearch(line.product_name ?? products.find((item) => item.id === line.product_id)?.name ?? "");
     setQuantity(String(line.quantity));
     setPrice(String(isIncoming ? (line.foreign_price ?? line.price) : line.price));
   }
@@ -624,16 +639,62 @@ export function DocumentEditor() {
       <section className="document-section document-lines-section panel" aria-label={t("documentLines")}>
         <div className="document-section-title"><h2>{t("documentLines")}</h2><span>{displayedLines.length}</span></div>
         <div className="document-line-entry form-grid">
-        <div className="field">
-          <label>{t("productSearch")}</label>
-          <input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} disabled={!isEditable} />
-        </div>
-        <div className="field">
-          <label>{t("product")}</label>
-          <select data-testid="document-product" value={productId} onChange={(event) => setSelectedProduct(event.target.value)} disabled={!isEditable}>
-            <option value="">{t("selectProduct")}</option>
-            {products.map((product) => <option key={product.id} value={product.id}>{product.name}{product.sku ? ` (${product.sku})` : ""}</option>)}
-          </select>
+        <div className="field document-product-picker" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setProductOptionsOpen(false); }}>
+          <label htmlFor="document-product-search">{t("product")}</label>
+          <input
+            id="document-product-search"
+            data-testid="document-product"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={productOptionsOpen}
+            aria-controls="document-product-options"
+            aria-activedescendant={productOptionsOpen && products[activeProductIndex] ? `document-product-option-${products[activeProductIndex].id}` : undefined}
+            value={productSearch}
+            placeholder={t("productSearch")}
+            onFocus={() => setProductOptionsOpen(true)}
+            onChange={(event) => {
+              setProductSearch(event.target.value);
+              setProductId("");
+              setPrice("0");
+              setActiveProductIndex(-1);
+              setProductOptionsOpen(true);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowDown") {
+                event.preventDefault();
+                setProductOptionsOpen(true);
+                setActiveProductIndex((current) => Math.min(current + 1, products.length - 1));
+              } else if (event.key === "ArrowUp") {
+                event.preventDefault();
+                setProductOptionsOpen(true);
+                setActiveProductIndex((current) => Math.max(0, current - 1));
+              } else if (event.key === "Enter" && productOptionsOpen && products.length) {
+                event.preventDefault();
+                setSelectedProduct(String(products[Math.max(0, activeProductIndex)].id));
+              } else if (event.key === "Escape") {
+                setProductOptionsOpen(false);
+              }
+            }}
+            disabled={!isEditable}
+          />
+          {productOptionsOpen && isEditable ? (
+            <div id="document-product-options" className="document-product-options" role="listbox" aria-label={t("product")}>
+              {productOptionsLoading ? <div className="document-product-option-empty">{t("loading")}</div> : products.length ? products.map((product, index) => (
+                <button
+                  key={product.id}
+                  id={`document-product-option-${product.id}`}
+                  type="button"
+                  role="option"
+                  aria-selected={index === activeProductIndex}
+                  className={index === activeProductIndex ? "active" : ""}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => setSelectedProduct(String(product.id))}
+                >
+                  <span>{product.name}</span>{product.sku ? <small>{product.sku}</small> : null}
+                </button>
+              )) : <div className="document-product-option-empty">Товары не найдены</div>}
+            </div>
+          ) : null}
         </div>
         <div className="field"><label htmlFor="document-line-quantity">{t("quantity")}</label><input id="document-line-quantity" data-testid="document-line-quantity" inputMode="decimal" value={quantity} onChange={(event) => setQuantity(event.target.value)} disabled={!isEditable} /></div>
         <div className="field"><label htmlFor="document-line-price">{isIncoming ? t("foreignPrice") : t("price")}</label><input id="document-line-price" data-testid="document-line-price" inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} disabled={!isEditable} /></div>

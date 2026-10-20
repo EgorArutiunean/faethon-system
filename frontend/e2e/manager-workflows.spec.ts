@@ -306,7 +306,11 @@ test("M02: валютный приход показывает необходим
 
   await page.getByTestId("document-currency").selectOption("USD");
   await expect(page.getByTestId("document-exchange-rate")).toHaveValue("16.200000");
-  await page.getByTestId("document-product").selectOption("1");
+  await page.getByTestId("document-product").fill("TEST-1");
+  await expect(page.getByRole("option", { name: /Тестовый товар.*TEST-1/ })).toBeVisible();
+  await page.getByTestId("document-product").press("ArrowDown");
+  await page.getByTestId("document-product").press("Enter");
+  await expect(page.getByTestId("document-product")).toHaveValue(/Тестовый товар/);
   await page.getByTestId("document-line-price").fill("10");
 
   await expect(page.getByText("Пересмотрите цену реализации.")).toBeVisible();

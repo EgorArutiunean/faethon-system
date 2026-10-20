@@ -93,6 +93,11 @@ function periodStartValue(period: Period) {
   return `${year}-${month}-${day}`;
 }
 
+function periodPath(path: string, period: Period) {
+  const dateFrom = periodStartValue(period);
+  return dateFrom ? `${path}${path.includes("?") ? "&" : "?"}date_from=${dateFrom}` : path;
+}
+
 function percent(value: number, total: number) {
   if (!total) return 0;
   return Math.round((value / total) * 100);
@@ -270,12 +275,12 @@ export function Dashboard() {
 
       {visible("summary") ? (
         <div className="dashboard-summary-grid">
-          {can("documents.read") ? <MetricCard accent="green" label="Продажи" value={state.summary?.outgoing_total == null ? placeholder : formatMoney(dashboard.outgoingTotal)} hint="Проведённые расходы" /> : null}
-          {can("documents.read") ? <MetricCard accent="yellow" label="Закупки" value={state.summary?.incoming_total == null ? placeholder : formatMoney(dashboard.incomingTotal)} hint="Проведённые приходы" /> : null}
-          {can("documents.read") ? <MetricCard accent="violet" label="Черновики" value={state.summary?.document_statuses == null ? placeholder : String(dashboard.draftDocuments)} hint="Ждут обработки" /> : null}
-          {can("stock.read") ? <MetricCard accent="blue" label="Позиции склада" value={state.summary?.stock_positions_count == null ? placeholder : String(state.summary.stock_positions_count)} hint={`${formatMoney(dashboard.totalStockQuantity)} ед. всего`} /> : null}
-          {can("partners.read") ? <MetricCard accent="slate" label="Контрагенты" value={state.summary?.partners_count == null ? placeholder : String(state.summary.partners_count)} hint="Клиенты и поставщики" /> : null}
-          {can("products.read") ? <MetricCard accent="slate" label="Товары" value={state.summary?.products_count == null ? placeholder : String(state.summary.products_count)} hint="Активный справочник" /> : null}
+          {can("documents.read") ? <MetricCard accent="green" label="Продажи" value={state.summary?.outgoing_total == null ? placeholder : formatMoney(dashboard.outgoingTotal)} hint="Проведённые расходы" to={periodPath("/documents?type=outgoing&status=posted", period)} /> : null}
+          {can("documents.read") ? <MetricCard accent="yellow" label="Закупки" value={state.summary?.incoming_total == null ? placeholder : formatMoney(dashboard.incomingTotal)} hint="Проведённые приходы" to={periodPath("/documents?type=incoming&status=posted", period)} /> : null}
+          {can("documents.read") ? <MetricCard accent="violet" label="Черновики" value={state.summary?.document_statuses == null ? placeholder : String(dashboard.draftDocuments)} hint="Ждут обработки" to={periodPath("/documents?status=draft", period)} /> : null}
+          {can("stock.read") ? <MetricCard accent="blue" label="Позиции склада" value={state.summary?.stock_positions_count == null ? placeholder : String(state.summary.stock_positions_count)} hint={`${formatMoney(dashboard.totalStockQuantity)} ед. всего`} to="/stock" /> : null}
+          {can("partners.read") ? <MetricCard accent="slate" label="Контрагенты" value={state.summary?.partners_count == null ? placeholder : String(state.summary.partners_count)} hint="Клиенты и поставщики" to="/partners" /> : null}
+          {can("products.read") ? <MetricCard accent="slate" label="Товары" value={state.summary?.products_count == null ? placeholder : String(state.summary.products_count)} hint="Активный справочник" to="/products" /> : null}
         </div>
       ) : null}
 
@@ -290,6 +295,7 @@ export function Dashboard() {
               </div>
               <div className={`dashboard-delta ${dashboard.grossDelta >= 0 ? "positive" : "negative"}`}>
                 {dashboard.grossDelta >= 0 ? <TrendingUp size={18} /> : <TrendingDown size={18} />}
+                <span className="dashboard-delta-label">Продажи − закупки</span>
                 {formatMoney(dashboard.grossDelta)}
               </div>
             </div>
@@ -298,6 +304,7 @@ export function Dashboard() {
               <ProgressRow color="#8b5cf6" label="Черновики" value={dashboard.draftDocuments} total={dashboard.documentsCount} />
               <ProgressRow color="#ef4444" label="Отменено" value={dashboard.cancelledDocuments} total={dashboard.documentsCount} />
             </div>
+            <Link className="dashboard-link" to="/cash">Открыть кассу</Link>
           </section>
         ) : null}
 
@@ -305,10 +312,10 @@ export function Dashboard() {
           <section className="dashboard-widget dashboard-widget-chart">
             <WidgetHeader title="Структура документов" />
             <div className="dashboard-rings" aria-label="Разбивка документов по типам">
-              <Ring value={dashboard.documentTypes.incoming ?? 0} total={dashboard.documentsCount} color="#f4c542" label={t("incoming")} />
-              <Ring value={dashboard.documentTypes.outgoing ?? 0} total={dashboard.documentsCount} color="#22c55e" label={t("outgoing")} />
-              <Ring value={dashboard.documentTypes.adjustment ?? 0} total={dashboard.documentsCount} color="#3b82f6" label={t("adjustment")} />
-              <Ring value={dashboard.transferCount} total={dashboard.documentsCount} color="#8b5cf6" label={t("transfer")} />
+              <Ring value={dashboard.documentTypes.incoming ?? 0} total={dashboard.documentsCount} color="#f4c542" label={t("incoming")} to={periodPath("/documents?type=incoming", period)} />
+              <Ring value={dashboard.documentTypes.outgoing ?? 0} total={dashboard.documentsCount} color="#22c55e" label={t("outgoing")} to={periodPath("/documents?type=outgoing", period)} />
+              <Ring value={dashboard.documentTypes.adjustment ?? 0} total={dashboard.documentsCount} color="#3b82f6" label={t("adjustment")} to={periodPath("/documents?type=adjustment", period)} />
+              <Ring value={dashboard.transferCount} total={dashboard.documentsCount} color="#8b5cf6" label={t("transfer")} to={periodPath("/documents?type=transfer", period)} />
             </div>
           </section>
         ) : null}
@@ -328,9 +335,9 @@ export function Dashboard() {
           <section className="dashboard-widget">
             <WidgetHeader title="Оплаты" />
             <div className="dashboard-payment-grid">
-              <MiniStat label={t("draft")} value={dashboard.paymentStatuses.draft ?? 0} />
-              <MiniStat label={t("posted")} value={dashboard.paymentStatuses.posted ?? 0} />
-              <MiniStat label={t("cancelled")} value={dashboard.paymentStatuses.cancelled ?? 0} />
+              <MiniStat label={t("draft")} value={dashboard.paymentStatuses.draft ?? 0} to={periodPath("/payments?status=draft", period)} />
+              <MiniStat label={t("posted")} value={dashboard.paymentStatuses.posted ?? 0} to={periodPath("/payments?status=posted", period)} />
+              <MiniStat label={t("cancelled")} value={dashboard.paymentStatuses.cancelled ?? 0} to={periodPath("/payments?status=cancelled", period)} />
             </div>
             <Link className="dashboard-link" to="/payments">Открыть оплаты</Link>
           </section>
@@ -381,17 +388,18 @@ function WidgetHeader({ title, action }: { title: string; action?: ReactNode }) 
   );
 }
 
-function MetricCard({ accent, label, value, hint }: { accent: string; label: string; value: string; hint: string }) {
+function MetricCard({ accent, label, value, hint, to }: { accent: string; label: string; value: string; hint: string; to: string }) {
   return (
-    <div className={`dashboard-metric ${accent}`}>
+    <Link className={`dashboard-metric dashboard-drilldown ${accent}`} to={to} aria-label={`${label}: ${value}. Открыть список`}>
       <span>{label}</span>
       <strong>{value}</strong>
       <small>{hint}</small>
-    </div>
+    </Link>
   );
 }
 
-function MiniStat({ label, value }: { label: string; value: number }) {
+function MiniStat({ label, value, to }: { label: string; value: number; to?: string }) {
+  if (to) return <Link className="dashboard-mini-stat dashboard-drilldown" to={to} aria-label={`${label}: ${value}. Открыть список`}><span>{label}</span><strong>{value}</strong></Link>;
   return (
     <div className="dashboard-mini-stat">
       <span>{label}</span>
@@ -416,14 +424,14 @@ function ProgressRow({ color, label, value, total }: { color: string; label: str
   );
 }
 
-function Ring({ color, label, total, value }: { color: string; label: string; total: number; value: number }) {
+function Ring({ color, label, total, value, to }: { color: string; label: string; total: number; value: number; to: string }) {
   const size = 132;
   const stroke = 12;
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (percent(value, total) / 100) * circumference;
   return (
-    <div className="dashboard-ring">
+    <Link className="dashboard-ring dashboard-drilldown" to={to} aria-label={`${label}: ${value}. Открыть список`}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
         <circle cx={size / 2} cy={size / 2} fill="none" r={radius} stroke="rgba(148, 163, 184, 0.22)" strokeWidth={stroke} />
         <circle
@@ -443,6 +451,6 @@ function Ring({ color, label, total, value }: { color: string; label: string; to
         </text>
       </svg>
       <span>{label}</span>
-    </div>
+    </Link>
   );
 }

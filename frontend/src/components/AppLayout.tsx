@@ -11,13 +11,13 @@ import { formatCode } from "../format";
 import { useI18n } from "../i18n";
 
 const sections = [
-  { id: "home", labelKey: "sectionHome", icon: Home },
-  { id: "documents", labelKey: "sectionSales", icon: ClipboardList },
-  { id: "catalog", labelKey: "sectionCatalog", icon: Package },
-  { id: "warehouse", labelKey: "sectionWarehouse", icon: Boxes },
-  { id: "finance", labelKey: "sectionFinance", icon: WalletCards },
-  { id: "reports", labelKey: "sectionReports", icon: BarChart3 },
-  { id: "system", labelKey: "sectionSettings", icon: Settings }
+  { id: "home", labelKey: "sectionHome" },
+  { id: "documents", labelKey: "sectionSales" },
+  { id: "catalog", labelKey: "sectionCatalog" },
+  { id: "warehouse", labelKey: "sectionWarehouse" },
+  { id: "finance", labelKey: "sectionFinance" },
+  { id: "reports", labelKey: "sectionReports" },
+  { id: "system", labelKey: "sectionSettings" }
 ] as const;
 
 const nav = [
@@ -78,17 +78,10 @@ export function AppLayout() {
           <button className="button header-logout" onClick={logout}>{t("logout")}</button>
         </div>
       </header>
-      <nav className="section-nav" aria-label="Разделы">
-        {visibleSections.map((section) => {
-          const Icon = section.icon;
-          const destination = visibleNav.find((item) => item.section === section.id)?.to ?? "/";
-          return <NavLink key={section.id} to={destination} className={currentSection?.id === section.id ? "section-link active" : "section-link"}><Icon size={16} /><span>{t(section.labelKey)}</span></NavLink>;
-        })}
-      </nav>
       <div className="workspace">
         <aside className="sidebar" aria-label="Навигация">
           <div className="sidebar-title">
-            <div className="sidebar-brand"><span>{currentSection ? t(currentSection.labelKey) : ""}</span></div>
+            <div className="sidebar-brand"><span>Разделы</span></div>
             <div className="sidebar-controls">
               <button className="sidebar-icon-button" aria-label={isCollapsed ? "Развернуть меню" : "Свернуть меню"} title={isCollapsed ? "Развернуть меню" : "Свернуть меню"} onClick={() => setSidebarMode(isCollapsed ? "expanded" : "collapsed")}><ChevronRight size={17} className={isCollapsed ? "" : "chevron-reverse"} /></button>
               <button className="sidebar-icon-button" aria-label="Скрыть меню" title="Скрыть меню" onClick={() => setSidebarMode("hidden")}><PanelLeftClose size={17} /></button>

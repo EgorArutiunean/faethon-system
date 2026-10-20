@@ -412,6 +412,15 @@ def test_document_page_supports_partner_search_filters_sort_and_total(
     assert payload["limit"] == 1
     assert [item["number"] for item in payload["items"]] == ["OUT-NEW"]
 
+    recent = client.get(
+        "/api/v1/documents/page",
+        params={"document_type": "outgoing", "status": "posted", "date_from": "2026-02-01"},
+        headers=auth_header(client),
+    )
+    assert recent.status_code == 200
+    assert recent.json()["total"] == 1
+    assert [item["number"] for item in recent.json()["items"]] == ["OUT-NEW"]
+
 
 def test_partner_page_and_scoped_balances_are_bounded(client: TestClient, db: Session) -> None:
     partners = [
@@ -497,6 +506,14 @@ def test_payment_page_searches_and_filters_all_records(client: TestClient, db: S
     assert next_page.status_code == 200
     assert next_page.json()["total"] == 3
     assert [item["amount"] for item in next_page.json()["items"]] == ["22.00"]
+
+    recent = client.get(
+        "/api/v1/payments/page",
+        params={"date_from": "2026-01-02"},
+        headers=auth_header(client),
+    )
+    assert recent.status_code == 200
+    assert recent.json()["total"] == 2
 
 
 def test_dashboard_summary_aggregates_period_and_respects_permissions(

@@ -24,12 +24,14 @@ export function Documents() {
   const { showToast } = useToast();
   const { ask, dialog } = useConfirmDialog();
   const { can } = useAuth();
+  const [searchParams] = useSearchParams();
   const [rows, setRows] = useState<Document[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState("");
-  const [typeFilter, setTypeFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState(() => searchParams.get("date_from") ?? "");
+  const [typeFilter, setTypeFilter] = useState(() => isDraftDocumentType(searchParams.get("type")) ? searchParams.get("type") ?? "" : "");
+  const [statusFilter, setStatusFilter] = useState(() => ["draft", "posted", "cancelled"].includes(searchParams.get("status") ?? "") ? searchParams.get("status") ?? "" : "");
   const [sortBy, setSortBy] = useState<DocumentSort>("document_date");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
   const [refreshVersion, setRefreshVersion] = useState(0);
@@ -37,8 +39,10 @@ export function Documents() {
   const [partnerSearch, setPartnerSearch] = useState("");
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [error, setError] = useState("");
-  const [searchParams] = useSearchParams();
   const requestedType = searchParams.get("create");
+  const requestedFilterType = searchParams.get("type");
+  const requestedFilterStatus = searchParams.get("status");
+  const requestedDateFrom = searchParams.get("date_from");
   const [draftOpen, setDraftOpen] = useState(isDraftDocumentType(requestedType));
   const [draftForm, setDraftForm] = useState({
     document_type: isDraftDocumentType(requestedType) ? requestedType : "incoming" as DraftDocumentType,
@@ -56,6 +60,13 @@ export function Documents() {
       setDraftOpen(true);
     }
   }, [requestedType]);
+
+  useEffect(() => {
+    setTypeFilter(isDraftDocumentType(requestedFilterType) ? requestedFilterType : "");
+    setStatusFilter(["draft", "posted", "cancelled"].includes(requestedFilterStatus ?? "") ? requestedFilterStatus ?? "" : "");
+    setDateFrom(requestedDateFrom ?? "");
+    setPage(0);
+  }, [requestedFilterType, requestedFilterStatus, requestedDateFrom]);
 
   const partnersForType = useMemo(() => {
     if (draftForm.document_type === "incoming") {
@@ -215,6 +226,7 @@ export function Documents() {
         offset: page * PAGE_SIZE,
         limit: PAGE_SIZE,
         search,
+        date_from: dateFrom,
         document_type: typeFilter,
         status: statusFilter,
         sort_by: sortBy,
@@ -239,7 +251,7 @@ export function Documents() {
       active = false;
       window.clearTimeout(timeout);
     };
-  }, [page, refreshVersion, search, sortBy, sortOrder, statusFilter, t, typeFilter]);
+  }, [dateFrom, page, refreshVersion, search, sortBy, sortOrder, statusFilter, t, typeFilter]);
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -312,6 +324,7 @@ export function Documents() {
       <div className="document-registry-title"><h2>{t("documentRegistry")}</h2><span>{total}</span></div>
       <div className="document-registry-filters">
         <input className="search" aria-label={t("search")} value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder={t("search")} />
+        <label className="journal-date-filter">С даты <input type="date" value={dateFrom} onChange={(event) => { setDateFrom(event.target.value); setPage(0); }} /></label>
         <select aria-label={`${t("filter")}: ${t("type")}`} value={typeFilter} onChange={(event) => { setTypeFilter(event.target.value); setPage(0); }}>
           <option value="">{t("all")}: {t("type")}</option>
           <option value="incoming">{t("incoming")}</option>
@@ -333,7 +346,7 @@ export function Documents() {
           <option value="status">{t("status")}</option>
         </select>
         <button className="button" aria-label={t("sortDirection")} onClick={() => { setSortOrder((current) => current === "asc" ? "desc" : "asc"); setPage(0); }}>{sortOrder === "asc" ? "↑" : "↓"}</button>
-        {search || typeFilter || statusFilter || sortBy !== "document_date" || sortOrder !== "desc" ? <button className="button" onClick={() => { setSearch(""); setTypeFilter(""); setStatusFilter(""); setSortBy("document_date"); setSortOrder("desc"); setPage(0); }}>{t("resetFilters")}</button> : null}
+        {search || dateFrom || typeFilter || statusFilter || sortBy !== "document_date" || sortOrder !== "desc" ? <button className="button" onClick={() => { setSearch(""); setDateFrom(""); setTypeFilter(""); setStatusFilter(""); setSortBy("document_date"); setSortOrder("desc"); setPage(0); }}>{t("resetFilters")}</button> : null}
       </div>
       <DataTable<Document>
         rows={rows}

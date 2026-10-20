@@ -268,6 +268,17 @@ test("M01: менеджер входит и видит только разреш
   await expect(page.getByTestId("draft-document-warehouse")).toHaveValue("1");
 });
 
+test("M01a: показатель открывает журнал с тем же статусом и периодом", async ({ page }) => {
+  await mockManagerApi(page);
+  await loginAsManager(page);
+
+  await page.getByRole("link", { name: /Черновики: .*Открыть список/ }).click();
+  await expect(page).toHaveURL(/\/documents\?status=draft&date_from=\d{4}-\d{2}-\d{2}/);
+  await expect(page.getByRole("combobox", { name: "Фильтр: Статус" })).toHaveValue("draft");
+  await expect(page.getByLabel("С даты")).not.toHaveValue("");
+  await expect(page.getByRole("navigation", { name: "Команды раздела" }).getByRole("link", { name: "Документы" })).toBeVisible();
+});
+
 test("M02: валютный приход показывает необходимость пересмотра цены", async ({ page }) => {
   await mockManagerApi(page, {
     document: {

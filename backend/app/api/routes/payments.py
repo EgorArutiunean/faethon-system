@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -33,6 +34,7 @@ def page_payments(
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=25, ge=1, le=100),
     search: str | None = Query(default=None, max_length=200),
+    date_from: date | None = None,
     status: Literal["draft", "posted", "cancelled"] | None = None,
     payment_type: Literal["customer_payment", "supplier_payment", "refund"] | None = None,
     sort_by: Literal["payment_date", "id", "amount", "status"] = "payment_date",
@@ -50,6 +52,8 @@ def page_payments(
         ))
     if status:
         filters.append(Payment.status == status)
+    if date_from:
+        filters.append(Payment.payment_date >= date_from)
     if payment_type:
         filters.append(Payment.payment_type == payment_type)
 

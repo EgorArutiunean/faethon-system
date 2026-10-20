@@ -112,6 +112,7 @@ export type DocumentPageParams = {
   offset?: number;
   limit?: number;
   search?: string;
+  date_from?: string;
   document_type?: string;
   status?: string;
   sort_by?: "id" | "number" | "document_date" | "status" | "document_type" | "total_amount" | "created_at";
@@ -236,6 +237,7 @@ export type PaymentPageParams = {
   offset?: number;
   limit?: number;
   search?: string;
+  date_from?: string;
   status?: string;
   payment_type?: string;
   sort_by?: "payment_date" | "id" | "amount" | "status";
@@ -612,6 +614,7 @@ export const api = {
   documentPage: (params: DocumentPageParams = {}) => {
     const query = new URLSearchParams({ offset: String(params.offset ?? 0), limit: String(params.limit ?? 25) });
     if (params.search?.trim()) query.set("search", params.search.trim());
+    if (params.date_from) query.set("date_from", params.date_from);
     if (params.document_type) query.set("document_type", params.document_type);
     if (params.status) query.set("status", params.status);
     if (params.sort_by) query.set("sort_by", params.sort_by);
@@ -657,6 +660,7 @@ export const api = {
   paymentPage: (params: PaymentPageParams = {}) => {
     const query = new URLSearchParams({ offset: String(params.offset ?? 0), limit: String(params.limit ?? 25) });
     if (params.search?.trim()) query.set("search", params.search.trim());
+    if (params.date_from) query.set("date_from", params.date_from);
     if (params.status) query.set("status", params.status);
     if (params.payment_type) query.set("payment_type", params.payment_type);
     if (params.sort_by) query.set("sort_by", params.sort_by);

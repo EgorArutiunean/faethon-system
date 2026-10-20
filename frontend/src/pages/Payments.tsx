@@ -31,11 +31,13 @@ export function Payments() {
   const { t } = useI18n();
   const { can } = useAuth();
   const { ask, dialog } = useConfirmDialog();
+  const [searchParams] = useSearchParams();
   const [rows, setRows] = useState<Payment[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
   const [journalSearch, setJournalSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState(() => searchParams.get("date_from") ?? "");
+  const [statusFilter, setStatusFilter] = useState(() => ["draft", "posted", "cancelled"].includes(searchParams.get("status") ?? "") ? searchParams.get("status") ?? "" : "");
   const [typeFilter, setTypeFilter] = useState("");
   const [sortBy, setSortBy] = useState<PaymentSort>("payment_date");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
@@ -44,7 +46,8 @@ export function Payments() {
   const [balances, setBalances] = useState<PartnerBalance[]>([]);
   const [allocationOptions, setAllocationOptions] = useState<PaymentAllocationOption[]>([]);
   const [allocations, setAllocations] = useState<AllocationValues>({});
-  const [searchParams] = useSearchParams();
+  const requestedStatus = searchParams.get("status");
+  const requestedDateFrom = searchParams.get("date_from");
   const [partnerId, setPartnerId] = useState("");
   const [partnerSearch, setPartnerSearch] = useState("");
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
@@ -57,6 +60,12 @@ export function Payments() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [allocatingPaymentId, setAllocatingPaymentId] = useState<number | null>(null);
   const [editorOpen, setEditorOpen] = useState(() => searchParams.has("create"));
+
+  useEffect(() => {
+    setStatusFilter(["draft", "posted", "cancelled"].includes(requestedStatus ?? "") ? requestedStatus ?? "" : "");
+    setDateFrom(requestedDateFrom ?? "");
+    setPage(0);
+  }, [requestedStatus, requestedDateFrom]);
 
   const canAllocate = can("payments.allocate");
   const isPostedAllocation = allocatingPaymentId !== null;
@@ -140,7 +149,7 @@ export function Payments() {
 
   function load() {
     const requestId = ++loadRequest.current;
-    api.paymentPage({ offset: page * PAGE_SIZE, limit: PAGE_SIZE, search: journalSearch, status: statusFilter, payment_type: typeFilter, sort_by: sortBy, sort_order: sortOrder })
+    api.paymentPage({ offset: page * PAGE_SIZE, limit: PAGE_SIZE, search: journalSearch, date_from: dateFrom, status: statusFilter, payment_type: typeFilter, sort_by: sortBy, sort_order: sortOrder })
       .then((result) => {
         if (requestId !== loadRequest.current) return;
         if (result.total === 0 && page > 0) {
@@ -284,7 +293,7 @@ export function Payments() {
   useEffect(() => {
     const timeout = window.setTimeout(load, 250);
     return () => window.clearTimeout(timeout);
-  }, [page, journalSearch, statusFilter, typeFilter, sortBy, sortOrder]);
+  }, [dateFrom, page, journalSearch, statusFilter, typeFilter, sortBy, sortOrder]);
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -416,6 +425,7 @@ export function Payments() {
       {error ? <p className="panel error-panel">{error}</p> : null}
       <div className="panel toolbar journal-toolbar">
         <input className="search" aria-label={t("search")} value={journalSearch} onChange={(event) => { setJournalSearch(event.target.value); setPage(0); }} placeholder={t("search")} />
+        <label className="journal-date-filter">С даты <input type="date" value={dateFrom} onChange={(event) => { setDateFrom(event.target.value); setPage(0); }} /></label>
         <select aria-label={`${t("filter")}: ${t("status")}`} value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(0); }}>
           <option value="">{t("all")}: {t("status")}</option><option value="draft">{t("draft")}</option><option value="posted">{t("posted")}</option><option value="cancelled">{t("cancelled")}</option>
         </select>
@@ -426,7 +436,7 @@ export function Payments() {
           <option value="payment_date">{t("date")}</option><option value="id">ID</option><option value="amount">{t("amount")}</option><option value="status">{t("status")}</option>
         </select>
         <button className="button" aria-label={t("sortDirection")} onClick={() => { setSortOrder((current) => current === "asc" ? "desc" : "asc"); setPage(0); }}>{sortOrder === "asc" ? "↑" : "↓"}</button>
-        {journalSearch || statusFilter || typeFilter || sortBy !== "payment_date" || sortOrder !== "desc" ? <button className="button" onClick={() => { setJournalSearch(""); setStatusFilter(""); setTypeFilter(""); setSortBy("payment_date"); setSortOrder("desc"); setPage(0); }}>{t("resetFilters")}</button> : null}
+        {journalSearch || dateFrom || statusFilter || typeFilter || sortBy !== "payment_date" || sortOrder !== "desc" ? <button className="button" onClick={() => { setJournalSearch(""); setDateFrom(""); setStatusFilter(""); setTypeFilter(""); setSortBy("payment_date"); setSortOrder("desc"); setPage(0); }}>{t("resetFilters")}</button> : null}
       </div>
       <DataTable<Payment>
         rows={rows}

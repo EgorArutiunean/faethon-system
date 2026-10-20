@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Response, status
@@ -69,6 +70,7 @@ def page_documents(
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=25, ge=1, le=100),
     search: str | None = Query(default=None, max_length=200),
+    date_from: date | None = None,
     document_type: str | None = None,
     status_filter: str | None = Query(default=None, alias="status"),
     sort_by: Literal[
@@ -89,6 +91,8 @@ def page_documents(
         filters.append(Document.id.in_(select(matching_documents.c.id)))
     if document_type:
         filters.append(Document.document_type == document_type)
+    if date_from:
+        filters.append(Document.document_date >= date_from)
     if status_filter:
         filters.append(Document.status == status_filter)
 

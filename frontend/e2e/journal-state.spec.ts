@@ -109,6 +109,16 @@ async function mockJournalApi(page: Page) {
       await route.fulfill({ json: documents.find((row) => row.id === Number(documentId)) });
       return;
     }
+    const summaryId = path.match(/\/payments\/document-summary\/(\d+)$/)?.[1];
+    if (summaryId) {
+      const doc = documents.find((row) => row.id === Number(summaryId))!;
+      await route.fulfill({ json: {
+        document_id: doc.id, document_number: doc.number, document_type: doc.document_type, document_status: doc.status,
+        partner_id: doc.partner_id, partner_name: doc.partner_name, total_amount: doc.total_amount, paid_amount: "0.00", outstanding_amount: doc.status === "posted" ? doc.total_amount : "0.00",
+        payment_type: doc.document_type === "incoming" ? "supplier_payment" : "customer_payment", payments_count: 0, payments: [],
+      } });
+      return;
+    }
     if (path.endsWith("/dashboard/summary")) {
       await route.fulfill({ json: {
         products_count: 0, partners_count: 1, documents_count: documents.length,

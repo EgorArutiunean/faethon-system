@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { useAuth } from "../auth";
 import { DataTable } from "../components/DataTable";
 import { JournalViews } from "../components/JournalViews";
 import { useConfirmDialog } from "../components/ConfirmDialog";
 import { PageScaffold } from "../components/PageScaffold";
+import { DraftRecoveryNotice } from "../components/DraftRecoveryNotice";
 import { formatCode, formatDate, formatMoney, StatusBadge } from "../format";
 import { useI18n } from "../i18n";
+import { useLocalDraft } from "../hooks/useLocalDraft";
 import {
+  DocumentPaymentSummary,
   Partner,
   PartnerBalance,
   Payment,
@@ -20,6 +23,16 @@ import {
 import { JournalConfig, useJournalState } from "../lib/journalState";
 
 type AllocationValues = Record<number, string>;
+type PaymentForm = {
+  editorOpen: boolean;
+  partnerId: string;
+  partnerSearch: string;
+  paymentDate: string;
+  paymentType: string;
+  amount: string;
+  method: string;
+  allocations: AllocationValues;
+};
 const PAGE_SIZE = 25;
 type PaymentSort = "payment_date" | "id" | "amount" | "status";
 const JOURNAL_CONFIG: JournalConfig<PaymentSort> = {
@@ -33,11 +46,40 @@ function allocationInputs(values: AllocationValues): PaymentAllocationInput[] {
     .filter((allocation) => Number(allocation.amount) > 0);
 }
 
+function positiveId(value: string | null) {
+  return value && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
+}
+
+function emptyPaymentForm(open = false, type = "customer_payment"): PaymentForm {
+  return { editorOpen: open, partnerId: "", partnerSearch: "", paymentDate: new Date().toISOString().slice(0, 10), paymentType: type, amount: "", method: "cash", allocations: {} };
+}
+
+function formFromPayment(row: Payment): PaymentForm {
+  return { editorOpen: true, partnerId: String(row.partner_id), partnerSearch: "", paymentDate: row.payment_date.slice(0, 10), paymentType: row.payment_type, amount: row.amount, method: row.method ?? "cash", allocations: Object.fromEntries(row.allocations.map((allocation) => [allocation.document_id, allocation.amount])) };
+}
+
+function validPaymentForm(value: unknown): value is PaymentForm {
+  if (!value || typeof value !== "object") return false;
+  const form = value as Partial<PaymentForm>;
+  return typeof form.editorOpen === "boolean" && typeof form.partnerId === "string" && (form.partnerId === "" || positiveId(form.partnerId) !== null)
+    && typeof form.partnerSearch === "string" && form.partnerSearch.length <= 500
+    && typeof form.paymentDate === "string" && form.paymentDate.length <= 10
+    && typeof form.paymentType === "string" && ["customer_payment", "supplier_payment"].includes(form.paymentType)
+    && typeof form.amount === "string" && form.amount.length <= 100 && form.method === "cash"
+    && !!form.allocations && typeof form.allocations === "object" && !Array.isArray(form.allocations)
+    && Object.entries(form.allocations).every(([id, amount]) => positiveId(id) !== null && typeof amount === "string" && amount.length <= 100);
+}
+
 export function Payments() {
   const { t } = useI18n();
   const { can } = useAuth();
   const { ask, dialog } = useConfirmDialog();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const documentFilterId = positiveId(searchParams.get("document_id"));
+  const requestedEditId = positiveId(searchParams.get("edit_payment"));
+  const requestedAllocationId = positiveId(searchParams.get("allocate_payment"));
+  const requestedCreate = searchParams.get("create");
+  const editorIdentity = requestedAllocationId ? `allocate:${requestedAllocationId}` : requestedEditId ? `edit:${requestedEditId}` : documentFilterId ? `document:${documentFilterId}` : "new";
   const [rows, setRows] = useState<Payment[]>([]);
   const [total, setTotal] = useState(0);
   const [refreshVersion, setRefreshVersion] = useState(0);
@@ -51,15 +93,20 @@ export function Payments() {
   const [partnerId, setPartnerId] = useState("");
   const [partnerSearch, setPartnerSearch] = useState("");
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
-  const [paymentType, setPaymentType] = useState(
-    searchParams.get("create") === "supplier_payment" ? "supplier_payment" : "customer_payment"
-  );
+  const [paymentType, setPaymentType] = useState("customer_payment");
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState("cash");
   const [error, setError] = useState("");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [allocatingPaymentId, setAllocatingPaymentId] = useState<number | null>(null);
-  const [editorOpen, setEditorOpen] = useState(() => searchParams.has("create"));
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [preparedIdentity, setPreparedIdentity] = useState<string | null>(null);
+  const [baseline, setBaseline] = useState<PaymentForm>(() => emptyPaymentForm());
+  const [serverRevision, setServerRevision] = useState("new");
+  const [contextSummary, setContextSummary] = useState<DocumentPaymentSummary | null>(null);
+  const [contextLoading, setContextLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const selectedPayment = useRef<Payment | null>(null);
 
   const canAllocate = can("payments.allocate");
   const isPostedAllocation = allocatingPaymentId !== null;
@@ -80,6 +127,96 @@ export function Payments() {
   const paymentAmount = Number(amount) || 0;
   const unallocatedAmount = paymentAmount - allocatedAmount;
   const allocationInvalid = allocatedAmount > paymentAmount;
+  const isDocumentCreation = documentFilterId !== null && !editingId && !isPostedAllocation && editorOpen;
+  const formValue: PaymentForm = { editorOpen, partnerId, partnerSearch, paymentDate, paymentType, amount, method, allocations };
+
+  function applyForm(value: PaymentForm) {
+    setEditorOpen(value.editorOpen);
+    setPartnerId(value.partnerId);
+    setPartnerSearch(value.partnerSearch);
+    setPaymentDate(value.paymentDate);
+    setPaymentType(value.paymentType);
+    setAmount(value.amount);
+    setMethod(value.method);
+    setAllocations(value.allocations);
+    if (value.partnerId) api.partner(Number(value.partnerId)).then((partner) => {
+      setPartners((current) => current.some((item) => item.id === partner.id) ? current : [partner, ...current]);
+    }).catch(() => undefined);
+  }
+
+  const draft = useLocalDraft<PaymentForm>({
+    scope: "payment", entityId: editorIdentity, revision: serverRevision, value: formValue,
+    dirty: editorOpen && JSON.stringify(formValue) !== JSON.stringify(baseline),
+    enabled: preparedIdentity === editorIdentity && (requestedEditId ? can("payments.update") : requestedAllocationId ? canAllocate : can("payments.create")),
+    validate: validPaymentForm, onRestore: applyForm, onDiscard: () => applyForm(baseline),
+  });
+
+  useEffect(() => {
+    let active = true;
+    setPreparedIdentity(null);
+    setContextSummary(null);
+    setError("");
+    setEditorOpen(false);
+    setEditingId(requestedEditId);
+    setAllocatingPaymentId(requestedAllocationId);
+    const invalidQuery = (searchParams.has("document_id") && !documentFilterId)
+      || (searchParams.has("edit_payment") && !requestedEditId)
+      || (searchParams.has("allocate_payment") && !requestedAllocationId)
+      || (requestedEditId !== null && requestedAllocationId !== null);
+    if (invalidQuery) {
+      setError(t("documentPaymentContextInvalid"));
+      return;
+    }
+    async function prepare() {
+      const paymentId = requestedAllocationId ?? requestedEditId;
+      if (paymentId) {
+        const row = selectedPayment.current?.id === paymentId ? selectedPayment.current : await api.payment(paymentId);
+        if (!active) return;
+        if ((requestedAllocationId && (row.status !== "posted" || !canAllocate)) || (requestedEditId && (row.status !== "draft" || !can("payments.update")))) throw new Error(t("documentPaymentContextInvalid"));
+        const options = requestedAllocationId ? await api.paymentAllocationOptions(row.partner_id, row.payment_type, row.id) : null;
+        if (!active) return;
+        if (options) setAllocationOptions(options);
+        const next = formFromPayment(row);
+        setBaseline(next);
+        applyForm(next);
+        setServerRevision(JSON.stringify([row.updated_at ?? row, options?.map((option) => [option.document_id, option.outstanding_amount])]));
+      } else if (documentFilterId) {
+        setContextLoading(true);
+        const summary = await api.documentPaymentSummary(documentFilterId);
+        if (!active) return;
+        setContextSummary(summary);
+        const eligible = summary.document_status === "posted" && summary.partner_id !== null && summary.payment_type !== null && Number(summary.outstanding_amount) > 0;
+        if (requestedCreate && (!eligible || !can("payments.create") || !canAllocate || requestedCreate !== summary.payment_type)) throw new Error(t("documentPaymentContextInvalid"));
+        const next: PaymentForm = eligible ? {
+          ...emptyPaymentForm(Boolean(requestedCreate), summary.payment_type!),
+          partnerId: String(summary.partner_id), amount: summary.outstanding_amount,
+          allocations: { [documentFilterId]: summary.outstanding_amount },
+        } : emptyPaymentForm();
+        setBaseline(next);
+        applyForm(next);
+        setServerRevision(JSON.stringify([summary.document_status, summary.partner_id, summary.payment_type, summary.total_amount, summary.outstanding_amount]));
+      } else {
+        const next = emptyPaymentForm(Boolean(requestedCreate), requestedCreate === "supplier_payment" ? "supplier_payment" : "customer_payment");
+        setBaseline(next);
+        applyForm(next);
+        setServerRevision("new");
+      }
+      if (active) setPreparedIdentity(editorIdentity);
+    }
+    prepare().catch((err) => {
+      if (active) setError(err instanceof Error ? err.message : t("documentPaymentContextInvalid"));
+    }).finally(() => active && setContextLoading(false));
+    return () => { active = false; };
+  }, [documentFilterId, requestedAllocationId, requestedEditId, requestedCreate, editorIdentity]);
+
+  useEffect(() => {
+    if (!documentFilterId || editorOpen || refreshVersion === 0) return;
+    let active = true;
+    api.documentPaymentSummary(documentFilterId)
+      .then((summary) => active && setContextSummary(summary))
+      .catch((err) => active && setError(err instanceof Error ? err.message : t("relatedOperationsLoadError")));
+    return () => { active = false; };
+  }, [documentFilterId, editorOpen, refreshVersion]);
 
   useEffect(() => {
     if (!canAllocate || !partnerId) {
@@ -143,7 +280,7 @@ export function Payments() {
 
   function load() {
     const requestId = ++loadRequest.current;
-    api.paymentPage({ offset: page * PAGE_SIZE, limit: PAGE_SIZE, search: journalSearch, date_from: dateFrom, status: statusFilter, payment_type: typeFilter, sort_by: sortBy, sort_order: sortOrder })
+    api.paymentPage({ offset: page * PAGE_SIZE, limit: PAGE_SIZE, search: journalSearch, date_from: dateFrom, status: statusFilter, payment_type: typeFilter, sort_by: sortBy, sort_order: sortOrder, document_id: documentFilterId ?? undefined })
       .then((result) => {
         if (requestId !== loadRequest.current) return;
         if (result.total === 0 && page > 0) {
@@ -168,50 +305,52 @@ export function Payments() {
   }
 
   function resetForm() {
-    setEditorOpen(false);
-    setEditingId(null);
-    setAllocatingPaymentId(null);
-    setPartnerId("");
-    setPaymentDate(new Date().toISOString().slice(0, 10));
-    setPaymentType("customer_payment");
-    setAmount("");
-    setMethod("cash");
-    setAllocations({});
+    draft.clear();
+    selectedPayment.current = null;
+    applyForm(emptyPaymentForm());
     setAllocationOptions([]);
     setError("");
+    const next = new URLSearchParams(searchParams);
+    next.delete("create");
+    next.delete("edit_payment");
+    next.delete("allocate_payment");
+    setSearchParams(next, { replace: true, preventScrollReset: true });
   }
 
-  function fillFromPayment(row: Payment) {
-    setPartnerId(String(row.partner_id));
-    setPaymentDate(row.payment_date.slice(0, 10));
-    setPaymentType(row.payment_type);
-    setAmount(row.amount);
-    setMethod(row.method ?? "cash");
-    setAllocations(Object.fromEntries(row.allocations.map((allocation) => [allocation.document_id, allocation.amount])));
-    setError("");
-    api.partner(row.partner_id).then((partner) => {
-      setPartners((current) => current.some((item) => item.id === partner.id) ? current : [partner, ...current]);
-    }).catch(() => undefined);
+  function openEditorQuery(key: "create" | "edit_payment" | "allocate_payment", value: string) {
+    const next = new URLSearchParams(searchParams);
+    next.delete("create");
+    next.delete("edit_payment");
+    next.delete("allocate_payment");
+    next.set(key, value);
+    setSearchParams(next, { replace: true, preventScrollReset: true });
+  }
+
+  function createNew() {
+    if (!can("payments.create")) return;
+    if (documentFilterId && (!contextSummary?.payment_type || !canAllocate || Number(contextSummary.outstanding_amount) <= 0 || contextSummary.document_status !== "posted")) {
+      setError(t("documentPaymentUnavailable"));
+      return;
+    }
+    selectedPayment.current = null;
+    openEditorQuery("create", documentFilterId ? contextSummary!.payment_type! : "customer_payment");
   }
 
   function edit(row: Payment) {
     if (row.status !== "draft") return;
-    setEditorOpen(true);
-    setEditingId(row.id);
-    setAllocatingPaymentId(null);
-    fillFromPayment(row);
+    selectedPayment.current = row;
+    openEditorQuery("edit_payment", String(row.id));
   }
 
   function editAllocations(row: Payment) {
     if (row.status !== "posted" || !canAllocate) return;
-    setEditorOpen(true);
-    setEditingId(null);
-    setAllocatingPaymentId(row.id);
-    fillFromPayment(row);
+    selectedPayment.current = row;
+    openEditorQuery("allocate_payment", String(row.id));
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function save() {
+    if (saving || preparedIdentity !== editorIdentity) return;
     if (!partnerId) {
       setError(t("selectPartner"));
       return;
@@ -228,7 +367,12 @@ export function Payments() {
       setError(t("allocationExceedsPayment"));
       return;
     }
+    if (isDocumentCreation && (!contextSummary || partnerId !== String(contextSummary.partner_id) || paymentType !== contextSummary.payment_type || !canAllocate || !(Number(allocations[contextSummary.document_id]) > 0))) {
+      setError(t("documentPaymentContextInvalid"));
+      return;
+    }
     setError("");
+    setSaving(true);
     const selectedAllocations = allocationInputs(allocations);
     if (isPostedAllocation && allocatingPaymentId) {
       api.replacePaymentAllocations(allocatingPaymentId, selectedAllocations)
@@ -236,7 +380,8 @@ export function Payments() {
           resetForm();
           refreshJournal();
         })
-        .catch((err) => setError(err instanceof Error ? err.message : t("apiAllocatePaymentError")));
+        .catch((err) => setError(err instanceof Error ? err.message : t("apiAllocatePaymentError")))
+        .finally(() => setSaving(false));
       return;
     }
     const payload: PaymentWrite = {
@@ -254,7 +399,8 @@ export function Payments() {
         resetForm();
         refreshJournal();
       })
-      .catch((err) => setError(err instanceof Error ? err.message : t("apiCreatePaymentError")));
+      .catch((err) => setError(err instanceof Error ? err.message : t("apiCreatePaymentError")))
+      .finally(() => setSaving(false));
   }
 
   function distributeAutomatically() {
@@ -295,7 +441,7 @@ export function Payments() {
       window.clearTimeout(timeout);
       loadRequest.current += 1;
     };
-  }, [dateFrom, page, journalSearch, statusFilter, typeFilter, sortBy, sortOrder, refreshVersion]);
+  }, [dateFrom, page, journalSearch, statusFilter, typeFilter, sortBy, sortOrder, refreshVersion, documentFilterId]);
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -303,24 +449,31 @@ export function Payments() {
     <PageScaffold title={t("payments")}>
       {dialog}
       <div className="workspace-command-bar">
-        <button className="button primary" disabled={!can("payments.create")} onClick={() => { resetForm(); setEditorOpen(true); }} aria-expanded={editorOpen}>
+        <button className="button primary" disabled={!can("payments.create") || contextLoading || saving} onClick={createNew} aria-expanded={editorOpen}>
           {t("createPayment")}
         </button>
         <span>{t("payments")}: {total}</span>
       </div>
+      {documentFilterId ? <div className="panel payment-document-context" aria-label={t("documentPaymentContext")}>
+        <Link to={`/documents/${documentFilterId}`}>{t("document")} {contextSummary?.document_number || `#${documentFilterId}`}</Link>
+        {contextSummary ? <span>{t("documentOutstanding")}: {formatMoney(contextSummary.outstanding_amount)}</span> : null}
+        <Link className="button" to="/payments?page=1">{t("clearDocumentPaymentFilter")}</Link>
+      </div> : null}
+      {contextLoading ? <p role="status">{t("documentPaymentContextLoading")}</p> : null}
+      <DraftRecoveryNotice draft={draft} />
       {editorOpen ? (
       <div className="panel payment-editor" style={{ marginBottom: 10 }}>
         {isPostedAllocation ? <div className="payment-editor-heading">{t("reallocatePostedPayment")} #{allocatingPaymentId}</div> : null}
         <div className="form-grid">
-          <div className="field"><label htmlFor="payment-date">{t("date")}</label><input id="payment-date" type="date" value={paymentDate} disabled={isPostedAllocation} onChange={(event) => setPaymentDate(event.target.value)} /></div>
-          <div className="field"><label>{t("search")}: {t("partner")}</label><input value={partnerSearch} onChange={(event) => setPartnerSearch(event.target.value)} disabled={isPostedAllocation} /></div>
+          <div className="field"><label htmlFor="payment-date">{t("date")}</label><input id="payment-date" type="date" value={paymentDate} disabled={isPostedAllocation || saving} onChange={(event) => setPaymentDate(event.target.value)} /></div>
+          <div className="field"><label>{t("search")}: {t("partner")}</label><input value={partnerSearch} onChange={(event) => setPartnerSearch(event.target.value)} disabled={isPostedAllocation || isDocumentCreation || saving} /></div>
           <div className="field">
             <label htmlFor="payment-partner">{t("partner")}</label>
             <select
               id="payment-partner"
               data-testid="payment-partner"
               value={partnerId}
-              disabled={isPostedAllocation}
+              disabled={isPostedAllocation || isDocumentCreation || saving}
               onChange={(event) => {
                 setPartnerId(event.target.value);
                 setAllocations({});
@@ -332,14 +485,20 @@ export function Payments() {
           </div>
           <div className="field">
             <label>{t("type")}</label>
-            <select data-testid="payment-type" value={paymentType} disabled={isPostedAllocation} onChange={(event) => setPaymentTypeChecked(event.target.value)}>
+            <select data-testid="payment-type" value={paymentType} disabled={isPostedAllocation || isDocumentCreation || saving} onChange={(event) => setPaymentTypeChecked(event.target.value)}>
               <option value="customer_payment">{t("customerPayment")}</option>
               <option value="supplier_payment">{t("supplierPayment")}</option>
             </select>
           </div>
           <div className="field">
             <label htmlFor="payment-amount">{t("amount")}</label>
-            <input id="payment-amount" data-testid="payment-amount" type="number" min="0.01" step="0.01" value={amount} disabled={isPostedAllocation} onChange={(event) => setAmount(event.target.value)} />
+            <input id="payment-amount" data-testid="payment-amount" type="number" min="0.01" step="0.01" value={amount} disabled={isPostedAllocation || saving} onChange={(event) => {
+              setAmount(event.target.value);
+              if (isDocumentCreation && contextSummary) {
+                const allocated = Math.min(Math.max(Number(event.target.value) || 0, 0), Number(contextSummary.outstanding_amount));
+                setAllocations({ [contextSummary.document_id]: allocated > 0 ? allocated.toFixed(2) : "" });
+              }
+            }} />
             {selectedBalance ? <small>{t("currentPartnerBalance")}: {formatMoney(selectedBalance.balance)}</small> : null}
           </div>
           <div className="field">
@@ -352,13 +511,13 @@ export function Payments() {
               <button
                 className="button primary"
                 title={!can(isPostedAllocation ? "payments.allocate" : editingId ? "payments.update" : "payments.create") ? t("noPermission") : ""}
-                disabled={allocationInvalid || !can(isPostedAllocation ? "payments.allocate" : editingId ? "payments.update" : "payments.create")}
+                disabled={saving || preparedIdentity !== editorIdentity || allocationInvalid || !can(isPostedAllocation ? "payments.allocate" : editingId ? "payments.update" : "payments.create")}
                 data-testid="payment-save"
                 onClick={save}
               >
                 {isPostedAllocation ? t("saveAllocation") : editingId ? t("save") : t("createPayment")}
               </button>
-              <button className="button" onClick={resetForm}>{t("cancel")}</button>
+              <button className="button" disabled={saving} onClick={resetForm}>{t("cancel")}</button>
             </div>
           </div>
         </div>
@@ -370,10 +529,10 @@ export function Payments() {
                 <strong>{t("paymentAllocation")}</strong>
                 <span>{t("paymentAllocationHint")}</span>
               </div>
-              <div className="payment-allocation-actions">
-                <button className="button" type="button" onClick={distributeAutomatically} disabled={paymentAmount <= 0}>{t("allocateOldestFirst")}</button>
-                <button className="button" type="button" onClick={() => setAllocations({})}>{t("clearAllocation")}</button>
-              </div>
+              {!isDocumentCreation ? <div className="payment-allocation-actions">
+                <button className="button" type="button" onClick={distributeAutomatically} disabled={paymentAmount <= 0 || saving}>{t("allocateOldestFirst")}</button>
+                <button className="button" type="button" disabled={saving} onClick={() => setAllocations({})}>{t("clearAllocation")}</button>
+              </div> : null}
             </div>
             <div className="payment-allocation-table-wrap">
               <table className="data-table payment-allocation-table">
@@ -388,7 +547,7 @@ export function Payments() {
                   </tr>
                 </thead>
                 <tbody>
-                  {allocationOptions.map((option) => (
+                  {allocationOptions.filter((option) => !isDocumentCreation || option.document_id === documentFilterId).map((option) => (
                     <tr key={option.document_id}>
                       <td data-label={t("document")}>#{option.document_number || option.document_id}</td>
                       <td data-label={t("date")}>{formatDate(option.document_date)}</td>
@@ -404,6 +563,7 @@ export function Payments() {
                           max={option.outstanding_amount}
                           step="0.01"
                           value={allocations[option.document_id] ?? ""}
+                          disabled={saving}
                           onChange={(event) => setAllocations((current) => ({ ...current, [option.document_id]: event.target.value }))}
                         />
                       </td>

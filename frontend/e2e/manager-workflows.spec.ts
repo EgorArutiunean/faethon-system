@@ -92,6 +92,15 @@ async function mockManagerApi(page: Page, overrides: ApiOverrides = {}) {
       });
       return;
     }
+    if (/\/payments\/document-summary\/\d+$/.test(path)) {
+      const doc = overrides.document ?? {};
+      await route.fulfill({ json: {
+        document_id: Number(path.split("/").at(-1)), document_number: doc.number ?? null, document_type: doc.document_type ?? "outgoing", document_status: doc.status ?? "draft",
+        partner_id: doc.partner_id ?? null, partner_name: doc.partner_name ?? null, total_amount: doc.total_amount ?? "0.00", paid_amount: "0.00",
+        outstanding_amount: doc.status === "posted" ? doc.total_amount ?? "0.00" : "0.00", payment_type: doc.document_type === "incoming" ? "supplier_payment" : "customer_payment", payments_count: 0, payments: [],
+      } });
+      return;
+    }
     if (path === "/api/v1/documents/42/post" && request.method() === "POST") {
       overrides.onPostDocument?.();
       await route.fulfill({

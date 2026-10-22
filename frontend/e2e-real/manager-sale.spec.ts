@@ -586,7 +586,7 @@ test("M06: partial customer payment updates debt, cash and statement", async ({ 
   });
   await postJson(api, `/documents/${secondOutgoing.id}/post`, seeded.token, {});
 
-  await page.getByRole("button", { name: "Распределить" }).click();
+  await page.getByRole("row").filter({ hasText: outgoing.number }).getByRole("button", { name: "Распределить", exact: true }).click();
   await expect(page.getByTestId(`payment-allocation-${secondOutgoing.id}`)).toBeVisible();
   await page.getByTestId(`payment-allocation-${outgoing.id}`).fill("");
   await page.getByTestId(`payment-allocation-${secondOutgoing.id}`).fill("120.00");

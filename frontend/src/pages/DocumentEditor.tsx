@@ -1,8 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useBlocker, useParams } from "react-router-dom";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Link, useBlocker, useNavigate, useParams } from "react-router-dom";
 
 import { DataTable } from "../components/DataTable";
 import { useConfirmDialog } from "../components/ConfirmDialog";
+import { CopyDocumentButton } from "../components/CopyDocumentButton";
+import { DocumentRelations } from "../components/DocumentRelations";
+import { DraftRecoveryNotice } from "../components/DraftRecoveryNotice";
+import { useLocalDraft } from "../hooks/useLocalDraft";
 import { useAuth } from "../auth";
 import { formatCode, formatMoney, StatusBadge } from "../format";
 import { useI18n } from "../i18n";
@@ -15,6 +19,7 @@ export function DocumentEditor() {
   const { ask, dialog } = useConfirmDialog();
   const { can } = useAuth();
   const { id } = useParams();
+  const navigate = useNavigate();
   const documentId = Number(id);
   const [document, setDocument] = useState<Document | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
@@ -55,12 +60,84 @@ export function DocumentEditor() {
   const [savedHeader, setSavedHeader] = useState<typeof header | null>(null);
   const lineDraftDirty = productId !== "" || productSearch.trim() !== "" || quantity !== "1" || price !== "0";
   const hasUnsavedChanges = document !== null && ((savedHeader !== null && JSON.stringify(header) !== JSON.stringify(savedHeader)) || correctionMode || (document.status === "draft" && lineDraftDirty));
-  const blocker = useBlocker(hasUnsavedChanges && !allowExitRef.current);
+  const blocker = useBlocker(() => hasUnsavedChanges && !allowExitRef.current);
+
+  type InputDraft = {
+    header: typeof header;
+    productId: string;
+    productSearch: string;
+    quantity: string;
+    price: string;
+    editingDraftLineId: number | null;
+    editingCorrectionLineId: number | null;
+    correctionMode: boolean;
+    correctionReason: string;
+    correctionLines: DocumentLine[];
+  };
+
+  function validInput(value: unknown): value is InputDraft {
+    if (!value || typeof value !== "object") return false;
+    const saved = value as InputDraft;
+    if (!saved.header || Object.keys(header).some((key) => typeof saved.header[key as keyof typeof header] !== "string")
+      || ![saved.productId, saved.productSearch, saved.quantity, saved.price, saved.correctionReason].every((item) => typeof item === "string")
+      || typeof saved.correctionMode !== "boolean" || !Array.isArray(saved.correctionLines)) return false;
+    if (![saved.editingDraftLineId, saved.editingCorrectionLineId].every((item) => item === null || Number.isSafeInteger(item))) return false;
+    if (saved.editingDraftLineId !== null && !document?.lines?.some((line) => line.id === saved.editingDraftLineId)) return false;
+    if (saved.correctionMode && (document?.status !== "posted" || !can("documents.post"))) return false;
+    if (saved.correctionLines.some((line) => !line || !Number.isSafeInteger(line.id) || !Number.isSafeInteger(line.product_id) || line.document_id !== documentId
+      || typeof line.quantity !== "string" || typeof line.price !== "string" || typeof line.line_total !== "string")) return false;
+    return saved.editingCorrectionLineId === null || saved.correctionLines.some((line) => line.id === saved.editingCorrectionLineId);
+  }
+
+  const draft = useLocalDraft<InputDraft>({
+    scope: "document",
+    entityId: documentId,
+    revision: JSON.stringify(document ? [document.id, document.status, document.posting_version, document.updated_at, savedHeader, document.lines] : []),
+    value: { header, productId, productSearch, quantity, price, editingDraftLineId, editingCorrectionLineId, correctionMode, correctionReason, correctionLines },
+    dirty: hasUnsavedChanges,
+    enabled: document?.id === documentId && savedHeader !== null && can("documents.update") && (document.status === "draft" || (document.status === "posted" && can("documents.post"))),
+    validate: validInput,
+    onRestore: (saved) => {
+      setHeader(saved.header);
+      setProductId(saved.productId);
+      setProductSearch(saved.productSearch);
+      setQuantity(saved.quantity);
+      setPrice(saved.price);
+      setEditingDraftLineId(saved.editingDraftLineId);
+      setEditingCorrectionLineId(saved.editingCorrectionLineId);
+      setCorrectionMode(saved.correctionMode);
+      setCorrectionReason(saved.correctionReason);
+      setCorrectionLines(saved.correctionLines);
+      if (saved.productId) api.product(Number(saved.productId)).then((product) => {
+        if (product.id === Number(saved.productId)) setProducts((current) => current.some((item) => item.id === product.id) ? current : [product, ...current]);
+      }).catch(() => undefined);
+      if (saved.header.partner_id) api.partner(Number(saved.header.partner_id)).then((partner) => {
+        if (partner.id === Number(saved.header.partner_id)) setPartners((current) => current.some((item) => item.id === partner.id) ? current : [partner, ...current]);
+      }).catch(() => undefined);
+    },
+    onDiscard: () => {
+      if (document) applyDocument(document);
+      setCorrectionMode(false);
+      setCorrectionLines([]);
+      setCorrectionReason("");
+      resetLineEntry();
+    },
+  });
+
+  useLayoutEffect(() => {
+    allowExitRef.current = false;
+    setDocument(null);
+    setSavedHeader(null);
+    setCorrectionMode(false);
+    setCorrectionLines([]);
+    setCorrectionReason("");
+    resetLineEntry();
+  }, [documentId]);
 
   useEffect(() => { setValidationErrors({}); }, [header]);
   useEffect(() => {
     if (blocker.state !== "blocked") return;
-    if (window.confirm(t("unsavedChangesConfirm"))) blocker.proceed();
+    if (window.confirm(t(draft.storageError ? "unsavedChangesConfirm" : "leaveRecoverableDocumentConfirm"))) blocker.proceed();
     else blocker.reset();
   }, [blocker.state]);
   useEffect(() => {
@@ -125,7 +202,7 @@ export function DocumentEditor() {
   }
 
   function applyDocument(doc: Document) {
-    setDocument(doc);
+    setDocument((current) => current?.id === doc.id && !doc.lines ? { ...current, ...doc } : doc);
     const nextHeader = {
       document_type: doc.document_type,
       number: doc.number ?? "",
@@ -148,7 +225,7 @@ export function DocumentEditor() {
 
   function load() {
     if (!documentId) return;
-    api.document(documentId).then(applyDocument).catch((exc) => setError(String(exc)));
+    api.document(documentId).then((doc) => { draft.clear(); applyDocument(doc); }).catch((exc) => setError(String(exc)));
     api.documentRevisions(documentId).then(setRevisions).catch(() => setRevisions([]));
   }
 
@@ -310,6 +387,7 @@ export function DocumentEditor() {
 
   function persistHeader() {
     return api.updateDocument(documentId, headerPayload()).then((doc) => {
+      draft.clear();
       applyDocument(doc);
       return doc;
     });
@@ -385,6 +463,7 @@ export function DocumentEditor() {
         : api.updateDocumentLine(documentId, editingDraftLineId, payload))
       .then(() => api.document(documentId))
       .then((doc) => {
+        draft.clear();
         applyDocument(doc);
         showToast("success", t("saved"));
         resetLineEntry();
@@ -415,6 +494,7 @@ export function DocumentEditor() {
   }
 
   function discardCorrection() {
+    draft.clear();
     if (document) applyDocument(document);
     setCorrectionLines([]);
     setCorrectionReason("");
@@ -453,6 +533,7 @@ export function DocumentEditor() {
         foreign_price: isIncoming ? (line.foreign_price ?? (Number(line.price) / rate).toFixed(2)) : null
       }))
     }).then((doc) => {
+      draft.clear();
       applyDocument(doc);
       setCorrectionMode(false);
       setCorrectionLines([]);
@@ -476,6 +557,7 @@ export function DocumentEditor() {
     persistHeader()
       .then(() => api.postDocument(documentId))
       .then((doc) => {
+        draft.clear();
         setDocument(doc);
         showToast("success", t("postedSuccess"));
         load();
@@ -487,6 +569,7 @@ export function DocumentEditor() {
     setError("");
     if (!(await ask({ message: `${t("cancelConfirm")} ${header.number || `#${documentId}`}`, confirmLabel: t("cancel"), danger: true }))) return;
     api.cancelDocument(documentId).then((doc) => {
+      draft.clear();
       setDocument(doc);
       showToast("success", t("cancelledSuccess"));
       load();
@@ -497,6 +580,7 @@ export function DocumentEditor() {
     setError("");
     if (!(await ask({ message: `${t("deleteDraftConfirm")} ${header.number || `#${documentId}`}`, confirmLabel: t("deleteDraft"), danger: true }))) return;
     api.deleteDocument(documentId).then(() => {
+      draft.clear();
       showToast("success", t("deleteDraft"));
       allowExitRef.current = true;
       window.location.href = "/documents";
@@ -598,12 +682,18 @@ export function DocumentEditor() {
         <details className="document-more-actions">
           <summary className="button">{t("moreActions")}</summary>
           <div className="document-more-menu">
+            <CopyDocumentButton documentId={documentId} documentNumber={document?.number} hasUnsavedChanges={hasUnsavedChanges} disabled={!document || savingLine} onCopied={(copied) => {
+              allowExitRef.current = true;
+              navigate(`/documents/${copied.id}`);
+            }} />
             <button className="button" title={!can("documents.read") ? t("noPermission") : ""} disabled={!can("documents.read")} onClick={downloadPdf}>{t("downloadPdf")}</button>
             <button className="button" title={!can("documents.cancel") ? t("noPermission") : ""} disabled={!can("documents.cancel") || !isPosted || correctionMode} onClick={cancel}>{t("cancel")}</button>
             <button className="button" title={!can("documents.delete") ? t("noPermission") : ""} disabled={!can("documents.delete") || !isDraft || savingLine} onClick={deleteDraft}>{t("deleteDraft")}</button>
           </div>
         </details>
       </div>
+      <DraftRecoveryNotice draft={draft} />
+      {document ? <DocumentRelations document={document} /> : null}
       {error ? <div className="panel error-panel">{error}</div> : null}
       {readOnlyReason ? <div className="panel" style={{ padding: 10, color: "#52616f", fontSize: 13 }}>{readOnlyReason}</div> : null}
       {correctionMode ? (

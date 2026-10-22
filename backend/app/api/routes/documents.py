@@ -10,6 +10,7 @@ from app.api.deps import require_permission
 from app.db.session import get_db
 from app.models.documents import Document
 from app.models.partners import Partner
+from app.schemas.document_copy import DocumentCopy
 from app.schemas.documents import (
     DocumentCreate,
     DocumentDetailRead,
@@ -22,7 +23,7 @@ from app.schemas.documents import (
     DocumentRevisionRead,
     DocumentUpdate,
 )
-from app.services import documents_print_service, documents_service
+from app.services import document_copy_service, documents_print_service, documents_service
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -130,6 +131,22 @@ def create_document(payload: DocumentCreate, db: Session = Depends(get_db)):
 )
 def get_document(item_id: int, db: Session = Depends(get_db)):
     return documents_service._load_document(db, item_id)
+
+
+@router.post(
+    "/{item_id}/copy",
+    response_model=DocumentDetailRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[
+        Depends(require_permission("documents.read")),
+        Depends(require_permission("documents.create")),
+        Depends(require_permission("documents.update")),
+    ],
+)
+def copy_document_endpoint(
+    item_id: int, payload: DocumentCopy | None = None, db: Session = Depends(get_db)
+):
+    return document_copy_service.copy_document(db, item_id, payload or DocumentCopy())
 
 
 @router.get("/{item_id}/print", dependencies=[Depends(require_permission("documents.read"))])

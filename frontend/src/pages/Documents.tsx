@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { DataTable } from "../components/DataTable";
 import { JournalViews } from "../components/JournalViews";
+import { DraftRecoveryNotice } from "../components/DraftRecoveryNotice";
 import { useConfirmDialog } from "../components/ConfirmDialog";
 import { useAuth } from "../auth";
 import { formatCode, formatDate, formatMoney, StatusBadge } from "../format";
@@ -10,6 +11,7 @@ import { useI18n } from "../i18n";
 import { useToast } from "../toast";
 import { Document, Partner, Warehouse, api } from "../lib/api";
 import { JournalConfig, useJournalState } from "../lib/journalState";
+import { useLocalDraft } from "../hooks/useLocalDraft";
 
 type DraftDocumentType = "incoming" | "outgoing" | "adjustment" | "transfer";
 type DocumentSort = "id" | "number" | "document_date" | "status" | "document_type" | "total_amount" | "created_at";
@@ -42,6 +44,8 @@ export function Documents() {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [error, setError] = useState("");
   const requestedType = searchParams.get("create");
+  const createIdentity = isDraftDocumentType(requestedType) ? requestedType : "general";
+  const [preparedCreateIdentity, setPreparedCreateIdentity] = useState(createIdentity);
   const [draftOpen, setDraftOpen] = useState(isDraftDocumentType(requestedType));
   const [draftForm, setDraftForm] = useState({
     document_type: isDraftDocumentType(requestedType) ? requestedType : "incoming" as DraftDocumentType,
@@ -52,13 +56,45 @@ export function Documents() {
     partner_id: ""
   });
   const navigate = useNavigate();
+  const defaultWarehouseId = warehouses.length === 1 ? String(warehouses[0].id) : "";
+  function resetCreateForm(open: boolean) {
+    setDraftForm({ document_type: isDraftDocumentType(requestedType) ? requestedType : "incoming", number: "", document_date: today, warehouse_id: defaultWarehouseId, destination_warehouse_id: "", partner_id: "" });
+    setPartnerSearch("");
+    setDraftOpen(open);
+    setError("");
+  }
+  type CreateInput = { form: typeof draftForm; partnerSearch: string };
+  const draft = useLocalDraft<CreateInput>({
+    scope: "document-create", entityId: createIdentity, revision: "new",
+    value: { form: draftForm, partnerSearch },
+    dirty: draftOpen && (draftForm.number.trim() !== "" || draftForm.document_date !== today || draftForm.warehouse_id !== defaultWarehouseId
+      || draftForm.destination_warehouse_id !== "" || draftForm.partner_id !== "" || partnerSearch !== ""
+      || draftForm.document_type !== (isDraftDocumentType(requestedType) ? requestedType : "incoming")),
+    enabled: can("documents.create") && preparedCreateIdentity === createIdentity,
+    validate: (value) => {
+      if (!value || typeof value !== "object") return false;
+      const saved = value as CreateInput;
+      return typeof saved.partnerSearch === "string" && Boolean(saved.form)
+        && Object.keys(draftForm).every((key) => typeof saved.form[key as keyof typeof draftForm] === "string")
+        && isDraftDocumentType(saved.form.document_type)
+        && (!isDraftDocumentType(requestedType) || saved.form.document_type === requestedType);
+    },
+    onRestore: (saved) => {
+      setDraftForm(saved.form);
+      setPartnerSearch(saved.partnerSearch);
+      setDraftOpen(true);
+      if (saved.form.partner_id) api.partner(Number(saved.form.partner_id)).then((partner) => {
+        setPartners((current) => current.some((item) => item.id === partner.id) ? current : [partner, ...current]);
+      }).catch(() => undefined);
+    },
+    onDiscard: () => resetCreateForm(true),
+  });
 
   useEffect(() => {
-    if (isDraftDocumentType(requestedType)) {
-      setDocumentType(requestedType);
-      setDraftOpen(true);
-    }
-  }, [requestedType]);
+    if (preparedCreateIdentity === createIdentity) return;
+    resetCreateForm(isDraftDocumentType(requestedType));
+    setPreparedCreateIdentity(createIdentity);
+  }, [createIdentity, preparedCreateIdentity]);
 
   const partnersForType = useMemo(() => {
     if (draftForm.document_type === "incoming") {
@@ -117,6 +153,7 @@ export function Documents() {
         total_amount: "0"
       })
       .then((doc) => {
+        draft.clear();
         showToast("success", t("created"));
         navigate(`/documents/${doc.id}`);
       })
@@ -202,14 +239,17 @@ export function Documents() {
     let active = true;
     const timeout = window.setTimeout(() => {
       api.partnerOptions(partnerSearch, draftForm.document_type === "incoming" ? "supplier" : "customer")
-        .then((items) => active && setPartners(items))
+        .then((items) => active && setPartners((current) => {
+          const selected = current.find((partner) => String(partner.id) === draftForm.partner_id);
+          return selected && !items.some((partner) => partner.id === selected.id) ? [selected, ...items] : items;
+        }))
         .catch((exc) => active && setError(exc instanceof Error ? exc.message : t("apiLoadPartnersError")));
     }, 250);
     return () => {
       active = false;
       window.clearTimeout(timeout);
     };
-  }, [draftForm.document_type, partnerSearch, t]);
+  }, [draftForm.document_type, draftForm.partner_id, partnerSearch, t]);
 
   useEffect(() => {
     let active = true;
@@ -253,10 +293,11 @@ export function Documents() {
       {dialog}
       <div className="document-registry-heading">
         <div><h1>{t("documents")}</h1><span>{t("documentRegistryHint")}</span></div>
-        <button className="button primary" disabled={!can("documents.create")} onClick={() => setDraftOpen((current) => !current)} aria-expanded={draftOpen} aria-controls="document-draft-form">{draftOpen ? t("close") : t("createDocument")}</button>
+        <button className="button primary" disabled={!can("documents.create")} onClick={() => { if (draftOpen) { draft.clear(); resetCreateForm(false); } else setDraftOpen(true); }} aria-expanded={draftOpen} aria-controls="document-draft-form">{draftOpen ? t("close") : t("createDocument")}</button>
       </div>
       {draftOpen ? <section className="panel document-draft-section" id="document-draft-form" aria-label={t("createDocument")}>
         <div className="document-section-title"><h2>{t("createDocument")}</h2></div>
+        <DraftRecoveryNotice draft={draft} />
         <div className="document-draft-grid form-grid">
         <div className="field">
           <label>{t("type")}</label>
@@ -269,11 +310,11 @@ export function Documents() {
         </div>
         <div className="field">
           <label>{t("number")}</label>
-          <input value={draftForm.number} onChange={(event) => setDraftForm({ ...draftForm, number: event.target.value })} />
+          <input data-testid="draft-document-number" value={draftForm.number} onChange={(event) => setDraftForm({ ...draftForm, number: event.target.value })} />
         </div>
         <div className="field">
           <label>{t("date")}</label>
-          <input type="date" value={draftForm.document_date} onChange={(event) => setDraftForm({ ...draftForm, document_date: event.target.value })} />
+          <input data-testid="draft-document-date" type="date" value={draftForm.document_date} onChange={(event) => setDraftForm({ ...draftForm, document_date: event.target.value })} />
         </div>
         <div className="field">
           <label>{draftForm.document_type === "transfer" ? t("sourceWarehouse") : t("warehouse")}</label>
@@ -297,7 +338,7 @@ export function Documents() {
         ) : null}
         {draftForm.document_type === "incoming" || draftForm.document_type === "outgoing" ? (
           <>
-            <div className="field"><label>{t("search")}: {t("partner")}</label><input value={partnerSearch} onChange={(event) => setPartnerSearch(event.target.value)} /></div>
+            <div className="field"><label>{t("search")}: {t("partner")}</label><input data-testid="draft-document-partner-search" value={partnerSearch} onChange={(event) => setPartnerSearch(event.target.value)} /></div>
             <div className="field">
               <label>{draftForm.document_type === "incoming" ? t("supplier") : t("customer")}</label>
               <select data-testid="draft-document-partner" value={draftForm.partner_id} onChange={(event) => setDraftForm({ ...draftForm, partner_id: event.target.value })}>

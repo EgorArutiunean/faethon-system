@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -12,11 +13,13 @@ from app.models.documents import Document
 from app.models.identity import User
 from app.models.partners import Partner
 from app.schemas.payments import (
+    DocumentPaymentSummary,
+    DocumentRelatedPayment,
     PaymentAllocationOption,
     PaymentAllocationReplace,
     PaymentCreate,
-    PaymentRead,
     PaymentPage,
+    PaymentRead,
     PaymentUpdate,
 )
 from app.services import payments_service
@@ -37,6 +40,7 @@ def page_payments(
     date_from: date | None = None,
     status: Literal["draft", "posted", "cancelled"] | None = None,
     payment_type: Literal["customer_payment", "supplier_payment", "refund"] | None = None,
+    document_id: int | None = Query(default=None, gt=0),
     sort_by: Literal["payment_date", "id", "amount", "status"] = "payment_date",
     sort_order: Literal["asc", "desc"] = "desc",
 ):
@@ -56,6 +60,8 @@ def page_payments(
         filters.append(Payment.payment_date >= date_from)
     if payment_type:
         filters.append(Payment.payment_type == payment_type)
+    if document_id is not None:
+        filters.append(_document_payment_filter(document_id))
 
     total = db.scalar(select(func.count(Payment.id)).where(*filters)) or 0
     sort_column = getattr(Payment, sort_by)
@@ -74,6 +80,80 @@ def page_payments(
         .limit(limit)
     )
     return PaymentPage(items=list(db.scalars(stmt).all()), total=total, offset=offset, limit=limit)
+
+
+def _document_payment_filter(document_id: int):
+    return or_(
+        Payment.document_id == document_id,
+        Payment.allocations.any(PaymentAllocation.document_id == document_id),
+    )
+
+
+@router.get(
+    "/document-summary/{document_id}",
+    response_model=DocumentPaymentSummary,
+    dependencies=[
+        Depends(require_permission("documents.read")),
+        Depends(require_permission("payments.read")),
+    ],
+)
+def document_payment_summary(document_id: int, db: Session = Depends(get_db)):
+    document = db.scalar(
+        select(Document).where(Document.id == document_id).options(selectinload(Document.partner))
+    )
+    if document is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+    payment_type = {
+        Document.TYPE_OUTGOING: Payment.TYPE_CUSTOMER_PAYMENT,
+        Document.TYPE_INCOMING: Payment.TYPE_SUPPLIER_PAYMENT,
+    }.get(document.document_type)
+    allocated = db.scalar(
+        select(func.coalesce(func.sum(PaymentAllocation.amount), 0))
+        .join(Payment, Payment.id == PaymentAllocation.payment_id)
+        .where(
+            PaymentAllocation.document_id == document_id,
+            Payment.status == Payment.STATUS_POSTED,
+        )
+    )
+    paid_amount = Decimal(allocated or 0).quantize(Decimal("0.01"))
+    payable = document.status == Document.STATUS_POSTED and payment_type is not None
+    outstanding = max(document.total_amount - paid_amount, Decimal("0.00")) if payable else Decimal("0.00")
+    linked_filter = _document_payment_filter(document_id)
+    count = db.scalar(select(func.count(Payment.id)).where(linked_filter)) or 0
+    linked = db.scalars(
+        select(Payment)
+        .options(selectinload(Payment.allocations))
+        .where(linked_filter)
+        .order_by(Payment.payment_date.desc(), Payment.id.desc())
+        .limit(10)
+    ).all()
+    return DocumentPaymentSummary(
+        document_id=document.id,
+        document_number=document.number,
+        document_type=document.document_type,
+        document_status=document.status,
+        partner_id=document.partner_id,
+        partner_name=document.partner_name,
+        total_amount=document.total_amount.quantize(Decimal("0.01")),
+        paid_amount=paid_amount,
+        outstanding_amount=outstanding,
+        payment_type=payment_type,
+        payments_count=count,
+        payments=[
+            DocumentRelatedPayment(
+                id=payment.id,
+                payment_date=payment.payment_date,
+                payment_type=payment.payment_type,
+                status=payment.status,
+                amount=payment.amount.quantize(Decimal("0.01")),
+                allocated_amount_for_document=sum(
+                    (allocation.amount for allocation in payment.allocations if allocation.document_id == document_id),
+                    Decimal("0.00"),
+                ).quantize(Decimal("0.01")),
+            )
+            for payment in linked
+        ],
+    )
 
 
 @router.get(

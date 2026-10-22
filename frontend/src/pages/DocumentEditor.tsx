@@ -26,6 +26,9 @@ export function DocumentEditor() {
   const [correctionReason, setCorrectionReason] = useState("");
   const [correctionLines, setCorrectionLines] = useState<DocumentLine[]>([]);
   const [editingCorrectionLineId, setEditingCorrectionLineId] = useState<number | null>(null);
+  const [editingDraftLineId, setEditingDraftLineId] = useState<number | null>(null);
+  const [savingLine, setSavingLine] = useState(false);
+  const productInputRef = useRef<HTMLInputElement>(null);
   const [productId, setProductId] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [price, setPrice] = useState("0");
@@ -50,7 +53,7 @@ export function DocumentEditor() {
     note: ""
   });
   const [savedHeader, setSavedHeader] = useState<typeof header | null>(null);
-  const lineDraftDirty = productId !== "" || quantity !== "1" || price !== "0";
+  const lineDraftDirty = productId !== "" || productSearch.trim() !== "" || quantity !== "1" || price !== "0";
   const hasUnsavedChanges = document !== null && ((savedHeader !== null && JSON.stringify(header) !== JSON.stringify(savedHeader)) || correctionMode || (document.status === "draft" && lineDraftDirty));
   const blocker = useBlocker(hasUnsavedChanges && !allowExitRef.current);
 
@@ -312,7 +315,20 @@ export function DocumentEditor() {
     });
   }
 
+  function resetLineEntry() {
+    setEditingDraftLineId(null);
+    setEditingCorrectionLineId(null);
+    setProductId("");
+    setProductSearch("");
+    setProductOptionsOpen(false);
+    setActiveProductIndex(-1);
+    setQuantity("1");
+    setPrice("0");
+    setError("");
+  }
+
   function addLine() {
+    if (savingLine || !can("documents.update")) return;
     setError("");
     if (!validateHeader()) return;
     if (!Number.isFinite(Number(quantity)) || Number(quantity) <= 0) {
@@ -357,25 +373,24 @@ export function DocumentEditor() {
       setCorrectionLines((current) => editingCorrectionLineId === null
         ? [...current, correctedLine]
         : current.map((line) => line.id === editingCorrectionLineId ? correctedLine : line));
-      setEditingCorrectionLineId(null);
-      setProductId("");
-      setProductSearch("");
-      setQuantity("1");
-      setPrice("0");
+      resetLineEntry();
       showToast("success", t(editingCorrectionLineId === null ? "lineAddedToCorrection" : "lineUpdatedInCorrection"));
       return;
     }
+    const payload = { product_id: Number(productId), quantity, price: isIncoming ? "0" : price, foreign_price: isIncoming ? price : null };
+    setSavingLine(true);
     persistHeader()
-      .then(() => api.addDocumentLine(documentId, { product_id: Number(productId), quantity, price: isIncoming ? "0" : price, foreign_price: isIncoming ? price : null }))
-      .then(() => {
+      .then(() => editingDraftLineId === null
+        ? api.addDocumentLine(documentId, payload)
+        : api.updateDocumentLine(documentId, editingDraftLineId, payload))
+      .then(() => api.document(documentId))
+      .then((doc) => {
+        applyDocument(doc);
         showToast("success", t("saved"));
-        setProductId("");
-        setProductSearch("");
-        setQuantity("1");
-        setPrice("0");
-        load();
+        resetLineEntry();
       })
-      .catch(handleError);
+      .catch(handleError)
+      .finally(() => setSavingLine(false));
   }
 
   function saveHeader() {
@@ -391,6 +406,7 @@ export function DocumentEditor() {
 
   function beginCorrection() {
     if (!document?.lines) return;
+    resetLineEntry();
     setCorrectionLines(document.lines.map((line) => ({ ...line })));
     setCorrectionReason("");
     setEditingCorrectionLineId(null);
@@ -403,11 +419,16 @@ export function DocumentEditor() {
     setCorrectionLines([]);
     setCorrectionReason("");
     setCorrectionMode(false);
-    setEditingCorrectionLineId(null);
+    resetLineEntry();
     setError("");
   }
 
   async function applyCorrection() {
+    if (lineDraftDirty) {
+      setError(t("finishLineBeforePosting"));
+      showToast("warning", t("finishLineBeforePosting"));
+      return;
+    }
     if (!validateHeader()) return;
     const reason = correctionReason.trim();
     if (reason.length < 3) {
@@ -444,6 +465,12 @@ export function DocumentEditor() {
 
   async function post() {
     setError("");
+    if (savingLine) return;
+    if (lineDraftDirty) {
+      setError(t("finishLineBeforePosting"));
+      showToast("warning", t("finishLineBeforePosting"));
+      return;
+    }
     if (!validateHeader()) return;
     if (!(await ask({ message: `${t("postConfirm")} ${header.number || `#${documentId}`}`, confirmLabel: t("post") }))) return;
     persistHeader()
@@ -477,25 +504,35 @@ export function DocumentEditor() {
   }
 
   async function deleteLine(lineId: number) {
+    if (savingLine) return;
     setError("");
     if (correctionMode) {
       setCorrectionLines((current) => current.filter((line) => line.id !== lineId));
-      if (editingCorrectionLineId === lineId) setEditingCorrectionLineId(null);
+      if (editingCorrectionLineId === lineId) resetLineEntry();
       return;
     }
     if (!(await ask({ message: t("deleteLineConfirm"), confirmLabel: t("deleteLine"), danger: true }))) return;
     api.deleteDocumentLine(documentId, lineId).then(() => {
+      if (editingDraftLineId === lineId) resetLineEntry();
       showToast("success", t("deleteLine"));
       load();
     }).catch(handleError);
   }
 
-  function editCorrectionLine(line: DocumentLine) {
-    setEditingCorrectionLineId(line.id);
+  async function editLine(line: DocumentLine) {
+    if (savingLine || !can("documents.update")) return;
+    if ((correctionMode ? editingCorrectionLineId : editingDraftLineId) === line.id) return;
+    if (lineDraftDirty && !(await ask({ message: t("unsavedLineDraftConfirm"), confirmLabel: t("editLine") }))) return;
+    if (correctionMode) setEditingCorrectionLineId(line.id);
+    else setEditingDraftLineId(line.id);
     setProductId(String(line.product_id));
     setProductSearch(line.product_name ?? products.find((item) => item.id === line.product_id)?.name ?? "");
     setQuantity(String(line.quantity));
-    setPrice(String(isIncoming ? (line.foreign_price ?? line.price) : line.price));
+    setPrice(String(isIncoming ? (line.foreign_price ?? (Number(line.price) / Number(header.exchange_rate || 1)).toFixed(2)) : line.price));
+    setProductOptionsOpen(false);
+    setActiveProductIndex(-1);
+    setError("");
+    window.requestAnimationFrame(() => productInputRef.current?.focus());
   }
 
   function print() {
@@ -528,7 +565,9 @@ export function DocumentEditor() {
   const isDraft = document?.status === "draft";
   const isPosted = document?.status === "posted";
   const isCancelled = document?.status === "cancelled";
-  const isEditable = isDraft || correctionMode;
+  const isEditable = (isDraft || correctionMode) && !savingLine;
+  const editingLineId = correctionMode ? editingCorrectionLineId : editingDraftLineId;
+  const editingLine = (correctionMode ? correctionLines : document?.lines ?? []).find((line) => line.id === editingLineId);
   const displayedLines = correctionMode ? correctionLines : (document?.lines ?? []);
   const displayedTotal = correctionMode
     ? correctionLines.reduce((sum, line) => sum + Number(line.line_total), 0).toFixed(2)
@@ -550,8 +589,8 @@ export function DocumentEditor() {
         {hasUnsavedChanges ? <span className="document-unsaved">{t("unsavedChanges")}</span> : null}
       </div>
       <div className="document-actions" aria-label={t("actions")}>
-        <button className="button" title={!can("documents.update") ? t("noPermission") : ""} disabled={!can("documents.update") || !isDraft} onClick={saveHeader}>{t("save")}</button>
-        <button data-testid="document-post" className="button primary" title={!can("documents.post") ? t("noPermission") : ""} disabled={!can("documents.post") || !isDraft} onClick={post}>{t("post")}</button>
+        <button className="button" title={!can("documents.update") ? t("noPermission") : ""} disabled={!can("documents.update") || !isDraft || savingLine} onClick={saveHeader}>{t("save")}</button>
+        <button data-testid="document-post" className="button primary" title={!can("documents.post") ? t("noPermission") : ""} disabled={!can("documents.post") || !isDraft || savingLine} onClick={post}>{t("post")}</button>
         {isPosted && !correctionMode ? <button data-testid="document-correction-start" className="button primary" title={!can("documents.update") || !can("documents.post") ? t("noPermission") : ""} disabled={!can("documents.update") || !can("documents.post")} onClick={beginCorrection}>{t("correctDocument")}</button> : null}
         {correctionMode ? <button data-testid="document-correction-apply" className="button primary" onClick={applyCorrection}>{t("applyCorrection")}</button> : null}
         {correctionMode ? <button className="button" onClick={discardCorrection}>{t("discardCorrection")}</button> : null}
@@ -561,7 +600,7 @@ export function DocumentEditor() {
           <div className="document-more-menu">
             <button className="button" title={!can("documents.read") ? t("noPermission") : ""} disabled={!can("documents.read")} onClick={downloadPdf}>{t("downloadPdf")}</button>
             <button className="button" title={!can("documents.cancel") ? t("noPermission") : ""} disabled={!can("documents.cancel") || !isPosted || correctionMode} onClick={cancel}>{t("cancel")}</button>
-            <button className="button" title={!can("documents.delete") ? t("noPermission") : ""} disabled={!can("documents.delete") || !isDraft} onClick={deleteDraft}>{t("deleteDraft")}</button>
+            <button className="button" title={!can("documents.delete") ? t("noPermission") : ""} disabled={!can("documents.delete") || !isDraft || savingLine} onClick={deleteDraft}>{t("deleteDraft")}</button>
           </div>
         </details>
       </div>
@@ -638,11 +677,13 @@ export function DocumentEditor() {
 
       <section className="document-section document-lines-section panel" aria-label={t("documentLines")}>
         <div className="document-section-title"><h2>{t("documentLines")}</h2><span>{displayedLines.length}</span></div>
+        {editingLine ? <div data-testid="document-line-editing" role="status" style={{ marginBottom: 10 }}><strong>{t("editingLine")}</strong>: {editingLine.product_name}</div> : null}
         <div className="document-line-entry form-grid">
         <div className="field document-product-picker" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setProductOptionsOpen(false); }}>
           <label htmlFor="document-product-search">{t("product")}</label>
           <input
             id="document-product-search"
+            ref={productInputRef}
             data-testid="document-product"
             role="combobox"
             aria-autocomplete="list"
@@ -701,7 +742,8 @@ export function DocumentEditor() {
         <div className="field"><label>{isIncoming ? t("foreignSum") : t("sum")}</label><input value={lineSum.toFixed(2)} readOnly /></div>
         {isIncoming ? <div className="field"><label>{t("baseSum")}</label><input value={baseLineSum.toFixed(2)} readOnly /></div> : null}
         <div className="field"><label>{t("stockBalance")}</label><input value={stockBalance ?? ""} readOnly /></div>
-        <div className="field"><label>&nbsp;</label><button data-testid="document-line-add" className="button primary" title={!can("documents.update") ? t("noPermission") : ""} disabled={!can("documents.update") || !isEditable} onClick={addLine}>{t(editingCorrectionLineId === null ? "addLine" : "saveLine")}</button></div>
+        <div className="field"><label>&nbsp;</label><button data-testid="document-line-add" className="button primary" title={!can("documents.update") ? t("noPermission") : ""} disabled={!can("documents.update") || !isEditable} onClick={addLine}>{t(editingLineId === null ? "addLine" : "saveLine")}</button></div>
+        {editingLineId !== null || lineDraftDirty ? <div className="field"><label>&nbsp;</label><button data-testid="document-line-edit-cancel" className="button" disabled={savingLine} onClick={resetLineEntry}>{t("cancelLineEdit")}</button></div> : null}
         </div>
       {salePriceReview ? (
         <div data-testid="sale-price-review" className="panel" style={{ padding: 10, color: salePriceReview.priceReviewRequired ? "#8b1e16" : "#6b5200", background: salePriceReview.priceReviewRequired ? "#fff1f0" : "#fffbea", borderColor: salePriceReview.priceReviewRequired ? "#e6a29c" : "#e8cf6a", fontSize: 13 }}>
@@ -726,7 +768,7 @@ export function DocumentEditor() {
             header: t("actions"),
             render: (row) => (
               <div style={{ display: "flex", gap: 6 }}>
-                {correctionMode ? <button className="button" onClick={() => editCorrectionLine(row)}>{t("editLine")}</button> : null}
+                {isDraft || correctionMode ? <button data-testid={`document-line-edit-${row.id}`} className="button" title={!can("documents.update") ? t("noPermission") : ""} disabled={!can("documents.update") || !isEditable} onClick={() => editLine(row)}>{t("editLine")}</button> : null}
                 <button className="button" title={!can("documents.update") ? t("noPermission") : ""} disabled={!can("documents.update") || !isEditable} onClick={() => deleteLine(row.id)}>{t("deleteLine")}</button>
               </div>
             )

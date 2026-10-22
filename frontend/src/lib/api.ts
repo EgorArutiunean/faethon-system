@@ -628,6 +628,8 @@ export const api = {
     request<Document>(`/documents/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   addDocumentLine: (documentId: number, payload: { product_id: number; quantity: string; price?: string; foreign_price?: string | null }) =>
     request<DocumentLine>(`/documents/${documentId}/lines`, { method: "POST", body: JSON.stringify(payload) }),
+  updateDocumentLine: (documentId: number, lineId: number, payload: { product_id: number; quantity: string; price?: string; foreign_price?: string | null }) =>
+    request<DocumentLine>(`/documents/${documentId}/lines/${lineId}`, { method: "PATCH", body: JSON.stringify(payload) }),
   currencies: () => request<Currency[]>("/currencies"),
   exchangeRates: (currencyCode?: string) => request<ExchangeRate[]>(`/currencies/rates${currencyCode ? `?currency_code=${encodeURIComponent(currencyCode)}` : ""}`),
   createExchangeRate: (payload: { currency_code: string; rate_date: string; rate_to_base: string; note?: string | null }) =>

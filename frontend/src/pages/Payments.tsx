@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 
 import { useAuth } from "../auth";
 import { DataTable } from "../components/DataTable";
+import { JournalViews } from "../components/JournalViews";
 import { useConfirmDialog } from "../components/ConfirmDialog";
 import { PageScaffold } from "../components/PageScaffold";
 import { formatCode, formatDate, formatMoney, StatusBadge } from "../format";
@@ -16,10 +17,15 @@ import {
   PaymentWrite,
   api
 } from "../lib/api";
+import { JournalConfig, useJournalState } from "../lib/journalState";
 
 type AllocationValues = Record<number, string>;
 const PAGE_SIZE = 25;
 type PaymentSort = "payment_date" | "id" | "amount" | "status";
+const JOURNAL_CONFIG: JournalConfig<PaymentSort> = {
+  id: "payments", defaultSort: "payment_date", sorts: ["payment_date", "id", "amount", "status"],
+  types: ["customer_payment", "supplier_payment", "refund"],
+};
 
 function allocationInputs(values: AllocationValues): PaymentAllocationInput[] {
   return Object.entries(values)
@@ -34,20 +40,14 @@ export function Payments() {
   const [searchParams] = useSearchParams();
   const [rows, setRows] = useState<Payment[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(0);
-  const [journalSearch, setJournalSearch] = useState("");
-  const [dateFrom, setDateFrom] = useState(() => searchParams.get("date_from") ?? "");
-  const [statusFilter, setStatusFilter] = useState(() => ["draft", "posted", "cancelled"].includes(searchParams.get("status") ?? "") ? searchParams.get("status") ?? "" : "");
-  const [typeFilter, setTypeFilter] = useState("");
-  const [sortBy, setSortBy] = useState<PaymentSort>("payment_date");
-  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const journal = useJournalState(JOURNAL_CONFIG);
+  const { page, search: journalSearch, dateFrom, statusFilter, typeFilter, sortBy, sortOrder } = journal.state;
   const loadRequest = useRef(0);
   const [partners, setPartners] = useState<Partner[]>([]);
   const [balances, setBalances] = useState<PartnerBalance[]>([]);
   const [allocationOptions, setAllocationOptions] = useState<PaymentAllocationOption[]>([]);
   const [allocations, setAllocations] = useState<AllocationValues>({});
-  const requestedStatus = searchParams.get("status");
-  const requestedDateFrom = searchParams.get("date_from");
   const [partnerId, setPartnerId] = useState("");
   const [partnerSearch, setPartnerSearch] = useState("");
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
@@ -60,12 +60,6 @@ export function Payments() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [allocatingPaymentId, setAllocatingPaymentId] = useState<number | null>(null);
   const [editorOpen, setEditorOpen] = useState(() => searchParams.has("create"));
-
-  useEffect(() => {
-    setStatusFilter(["draft", "posted", "cancelled"].includes(requestedStatus ?? "") ? requestedStatus ?? "" : "");
-    setDateFrom(requestedDateFrom ?? "");
-    setPage(0);
-  }, [requestedStatus, requestedDateFrom]);
 
   const canAllocate = can("payments.allocate");
   const isPostedAllocation = allocatingPaymentId !== null;
@@ -153,19 +147,24 @@ export function Payments() {
       .then((result) => {
         if (requestId !== loadRequest.current) return;
         if (result.total === 0 && page > 0) {
-          setPage(0);
+          journal.update({ page: 0 });
           return;
         }
         if (result.total > 0 && page * PAGE_SIZE >= result.total) {
-          setPage(Math.max(0, Math.ceil(result.total / PAGE_SIZE) - 1));
+          journal.update({ page: Math.max(0, Math.ceil(result.total / PAGE_SIZE) - 1) });
           return;
         }
         setRows(result.items);
         setTotal(result.total);
+        journal.markLoaded();
       })
       .catch((err) => {
         if (requestId === loadRequest.current) setError(err instanceof Error ? err.message : t("apiLoadPaymentsError"));
       });
+  }
+
+  function refreshJournal() {
+    setRefreshVersion((current) => current + 1);
   }
 
   function resetForm() {
@@ -235,7 +234,7 @@ export function Payments() {
       api.replacePaymentAllocations(allocatingPaymentId, selectedAllocations)
         .then(() => {
           resetForm();
-          load();
+          refreshJournal();
         })
         .catch((err) => setError(err instanceof Error ? err.message : t("apiAllocatePaymentError")));
       return;
@@ -253,7 +252,7 @@ export function Payments() {
     request
       .then(() => {
         resetForm();
-        load();
+        refreshJournal();
       })
       .catch((err) => setError(err instanceof Error ? err.message : t("apiCreatePaymentError")));
   }
@@ -274,26 +273,29 @@ export function Payments() {
 
   async function post(id: number) {
     if (!(await ask({ message: t("postPaymentConfirm").replace("{id}", String(id)), confirmLabel: t("post") }))) return;
-    api.postPayment(id).then(load).catch((err) => setError(err instanceof Error ? err.message : t("apiPostPaymentError")));
+    api.postPayment(id).then(refreshJournal).catch((err) => setError(err instanceof Error ? err.message : t("apiPostPaymentError")));
   }
 
   async function cancel(id: number) {
     if (!(await ask({ message: t("cancelPaymentConfirm").replace("{id}", String(id)), confirmLabel: t("cancel"), danger: true }))) return;
-    api.cancelPayment(id).then(load).catch((err) => setError(err instanceof Error ? err.message : t("apiCancelPaymentError")));
+    api.cancelPayment(id).then(refreshJournal).catch((err) => setError(err instanceof Error ? err.message : t("apiCancelPaymentError")));
   }
 
   async function removeDraft(id: number) {
     if (!(await ask({ message: `${t("deleteDraftConfirm")} #${id}`, confirmLabel: t("deleteDraft"), danger: true }))) return;
     api.deletePayment(id).then(() => {
       if (editingId === id) resetForm();
-      load();
+      refreshJournal();
     }).catch((err) => setError(err instanceof Error ? err.message : t("deleteError")));
   }
 
   useEffect(() => {
     const timeout = window.setTimeout(load, 250);
-    return () => window.clearTimeout(timeout);
-  }, [dateFrom, page, journalSearch, statusFilter, typeFilter, sortBy, sortOrder]);
+    return () => {
+      window.clearTimeout(timeout);
+      loadRequest.current += 1;
+    };
+  }, [dateFrom, page, journalSearch, statusFilter, typeFilter, sortBy, sortOrder, refreshVersion]);
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -423,20 +425,21 @@ export function Payments() {
       </div>
       ) : null}
       {error ? <p className="panel error-panel">{error}</p> : null}
+      <div className="panel"><JournalViews {...journal} /></div>
       <div className="panel toolbar journal-toolbar">
-        <input className="search" aria-label={t("search")} value={journalSearch} onChange={(event) => { setJournalSearch(event.target.value); setPage(0); }} placeholder={t("search")} />
-        <label className="journal-date-filter">С даты <input type="date" value={dateFrom} onChange={(event) => { setDateFrom(event.target.value); setPage(0); }} /></label>
-        <select aria-label={`${t("filter")}: ${t("status")}`} value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(0); }}>
+        <input className="search" aria-label={t("search")} value={journalSearch} onChange={(event) => journal.update({ search: event.target.value, page: 0 })} placeholder={t("search")} />
+        <label className="journal-date-filter">С даты <input type="date" value={dateFrom} onChange={(event) => journal.update({ dateFrom: event.target.value, page: 0 })} /></label>
+        <select aria-label={`${t("filter")}: ${t("status")}`} value={statusFilter} onChange={(event) => journal.update({ statusFilter: event.target.value, page: 0 })}>
           <option value="">{t("all")}: {t("status")}</option><option value="draft">{t("draft")}</option><option value="posted">{t("posted")}</option><option value="cancelled">{t("cancelled")}</option>
         </select>
-        <select aria-label={`${t("filter")}: ${t("type")}`} value={typeFilter} onChange={(event) => { setTypeFilter(event.target.value); setPage(0); }}>
+        <select aria-label={`${t("filter")}: ${t("type")}`} value={typeFilter} onChange={(event) => journal.update({ typeFilter: event.target.value, page: 0 })}>
           <option value="">{t("all")}: {t("type")}</option><option value="customer_payment">{t("customerPayment")}</option><option value="supplier_payment">{t("supplierPayment")}</option><option value="refund">{t("refund")}</option>
         </select>
-        <select aria-label={t("sortBy")} value={sortBy} onChange={(event) => { setSortBy(event.target.value as PaymentSort); setPage(0); }}>
+        <select aria-label={t("sortBy")} value={sortBy} onChange={(event) => journal.update({ sortBy: event.target.value as PaymentSort, page: 0 })}>
           <option value="payment_date">{t("date")}</option><option value="id">ID</option><option value="amount">{t("amount")}</option><option value="status">{t("status")}</option>
         </select>
-        <button className="button" aria-label={t("sortDirection")} onClick={() => { setSortOrder((current) => current === "asc" ? "desc" : "asc"); setPage(0); }}>{sortOrder === "asc" ? "↑" : "↓"}</button>
-        {journalSearch || dateFrom || statusFilter || typeFilter || sortBy !== "payment_date" || sortOrder !== "desc" ? <button className="button" onClick={() => { setJournalSearch(""); setDateFrom(""); setStatusFilter(""); setTypeFilter(""); setSortBy("payment_date"); setSortOrder("desc"); setPage(0); }}>{t("resetFilters")}</button> : null}
+        <button className="button" aria-label={t("sortDirection")} onClick={() => journal.update({ sortOrder: sortOrder === "asc" ? "desc" : "asc", page: 0 })}>{sortOrder === "asc" ? "↑" : "↓"}</button>
+        {journalSearch || dateFrom || statusFilter || typeFilter || sortBy !== "payment_date" || sortOrder !== "desc" ? <button className="button" onClick={journal.reset}>{t("resetFilters")}</button> : null}
       </div>
       <DataTable<Payment>
         rows={rows}
@@ -474,7 +477,7 @@ export function Payments() {
           }
         ]}
       />
-      {pageCount > 1 ? <div className="panel table-footer"><span>{page + 1} / {pageCount} · {t("total")}: {total}</span><span><button className="button" disabled={page === 0} onClick={() => setPage((current) => Math.max(0, current - 1))}>‹</button><button className="button" disabled={page >= pageCount - 1} onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}>›</button></span></div> : null}
+      {pageCount > 1 ? <div className="panel table-footer"><span>{page + 1} / {pageCount} · {t("total")}: {total}</span><span><button className="button" disabled={page === 0} onClick={() => journal.update({ page: Math.max(0, page - 1) })}>‹</button><button className="button" disabled={page >= pageCount - 1} onClick={() => journal.update({ page: Math.min(pageCount - 1, page + 1) })}>›</button></span></div> : null}
     </PageScaffold>
   );
 }

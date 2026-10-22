@@ -2,18 +2,25 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { DataTable } from "../components/DataTable";
+import { JournalViews } from "../components/JournalViews";
 import { useConfirmDialog } from "../components/ConfirmDialog";
 import { useAuth } from "../auth";
 import { formatCode, formatDate, formatMoney, StatusBadge } from "../format";
 import { useI18n } from "../i18n";
 import { useToast } from "../toast";
 import { Document, Partner, Warehouse, api } from "../lib/api";
+import { JournalConfig, useJournalState } from "../lib/journalState";
 
 type DraftDocumentType = "incoming" | "outgoing" | "adjustment" | "transfer";
 type DocumentSort = "id" | "number" | "document_date" | "status" | "document_type" | "total_amount" | "created_at";
 
 const today = new Date().toISOString().slice(0, 10);
 const PAGE_SIZE = 25;
+const JOURNAL_CONFIG: JournalConfig<DocumentSort> = {
+  id: "documents", defaultSort: "document_date",
+  sorts: ["id", "number", "document_date", "status", "document_type", "total_amount", "created_at"],
+  types: ["incoming", "outgoing", "adjustment", "transfer"],
+};
 
 function isDraftDocumentType(value: string | null): value is DraftDocumentType {
   return value === "incoming" || value === "outgoing" || value === "adjustment" || value === "transfer";
@@ -27,22 +34,14 @@ export function Documents() {
   const [searchParams] = useSearchParams();
   const [rows, setRows] = useState<Document[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(0);
-  const [search, setSearch] = useState("");
-  const [dateFrom, setDateFrom] = useState(() => searchParams.get("date_from") ?? "");
-  const [typeFilter, setTypeFilter] = useState(() => isDraftDocumentType(searchParams.get("type")) ? searchParams.get("type") ?? "" : "");
-  const [statusFilter, setStatusFilter] = useState(() => ["draft", "posted", "cancelled"].includes(searchParams.get("status") ?? "") ? searchParams.get("status") ?? "" : "");
-  const [sortBy, setSortBy] = useState<DocumentSort>("document_date");
-  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
+  const journal = useJournalState(JOURNAL_CONFIG);
+  const { page, search, dateFrom, typeFilter, statusFilter, sortBy, sortOrder } = journal.state;
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [partners, setPartners] = useState<Partner[]>([]);
   const [partnerSearch, setPartnerSearch] = useState("");
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [error, setError] = useState("");
   const requestedType = searchParams.get("create");
-  const requestedFilterType = searchParams.get("type");
-  const requestedFilterStatus = searchParams.get("status");
-  const requestedDateFrom = searchParams.get("date_from");
   const [draftOpen, setDraftOpen] = useState(isDraftDocumentType(requestedType));
   const [draftForm, setDraftForm] = useState({
     document_type: isDraftDocumentType(requestedType) ? requestedType : "incoming" as DraftDocumentType,
@@ -60,13 +59,6 @@ export function Documents() {
       setDraftOpen(true);
     }
   }, [requestedType]);
-
-  useEffect(() => {
-    setTypeFilter(isDraftDocumentType(requestedFilterType) ? requestedFilterType : "");
-    setStatusFilter(["draft", "posted", "cancelled"].includes(requestedFilterStatus ?? "") ? requestedFilterStatus ?? "" : "");
-    setDateFrom(requestedDateFrom ?? "");
-    setPage(0);
-  }, [requestedFilterType, requestedFilterStatus, requestedDateFrom]);
 
   const partnersForType = useMemo(() => {
     if (draftForm.document_type === "incoming") {
@@ -233,13 +225,14 @@ export function Documents() {
         sort_order: sortOrder
       }).then((result) => {
         if (!active) return;
-        if (result.total > 0 && page * PAGE_SIZE >= result.total) {
-          setPage(Math.max(0, Math.ceil(result.total / PAGE_SIZE) - 1));
+        if (page > 0 && page * PAGE_SIZE >= result.total) {
+          journal.update({ page: Math.max(0, Math.ceil(result.total / PAGE_SIZE) - 1) });
           return;
         }
         setRows(result.items);
         setTotal(result.total);
         setError("");
+        journal.markLoaded();
       }).catch((exc) => {
         if (!active) return;
         setRows([]);
@@ -322,31 +315,32 @@ export function Documents() {
       {error ? <div className="panel error-panel">{error}</div> : null}
       <section className="document-registry-panel panel" aria-label={t("documentRegistry")}>
       <div className="document-registry-title"><h2>{t("documentRegistry")}</h2><span>{total}</span></div>
+      <JournalViews {...journal} />
       <div className="document-registry-filters">
-        <input className="search" aria-label={t("search")} value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder={t("search")} />
-        <label className="journal-date-filter">С даты <input type="date" value={dateFrom} onChange={(event) => { setDateFrom(event.target.value); setPage(0); }} /></label>
-        <select aria-label={`${t("filter")}: ${t("type")}`} value={typeFilter} onChange={(event) => { setTypeFilter(event.target.value); setPage(0); }}>
+        <input className="search" aria-label={t("search")} value={search} onChange={(event) => journal.update({ search: event.target.value, page: 0 })} placeholder={t("search")} />
+        <label className="journal-date-filter">С даты <input type="date" value={dateFrom} onChange={(event) => journal.update({ dateFrom: event.target.value, page: 0 })} /></label>
+        <select aria-label={`${t("filter")}: ${t("type")}`} value={typeFilter} onChange={(event) => journal.update({ typeFilter: event.target.value, page: 0 })}>
           <option value="">{t("all")}: {t("type")}</option>
           <option value="incoming">{t("incoming")}</option>
           <option value="outgoing">{t("outgoing")}</option>
           <option value="adjustment">{t("adjustment")}</option>
           <option value="transfer">{t("transfer")}</option>
         </select>
-        <select aria-label={`${t("filter")}: ${t("status")}`} value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(0); }}>
+        <select aria-label={`${t("filter")}: ${t("status")}`} value={statusFilter} onChange={(event) => journal.update({ statusFilter: event.target.value, page: 0 })}>
           <option value="">{t("all")}: {t("status")}</option>
           <option value="draft">{t("draft")}</option>
           <option value="posted">{t("posted")}</option>
           <option value="cancelled">{t("cancelled")}</option>
         </select>
-        <select aria-label={t("sortBy")} value={sortBy} onChange={(event) => { setSortBy(event.target.value as DocumentSort); setPage(0); }}>
+        <select aria-label={t("sortBy")} value={sortBy} onChange={(event) => journal.update({ sortBy: event.target.value as DocumentSort, page: 0 })}>
           <option value="document_date">{t("date")}</option>
           <option value="id">ID</option>
           <option value="number">{t("number")}</option>
           <option value="total_amount">{t("total")}</option>
           <option value="status">{t("status")}</option>
         </select>
-        <button className="button" aria-label={t("sortDirection")} onClick={() => { setSortOrder((current) => current === "asc" ? "desc" : "asc"); setPage(0); }}>{sortOrder === "asc" ? "↑" : "↓"}</button>
-        {search || dateFrom || typeFilter || statusFilter || sortBy !== "document_date" || sortOrder !== "desc" ? <button className="button" onClick={() => { setSearch(""); setDateFrom(""); setTypeFilter(""); setStatusFilter(""); setSortBy("document_date"); setSortOrder("desc"); setPage(0); }}>{t("resetFilters")}</button> : null}
+        <button className="button" aria-label={t("sortDirection")} onClick={() => journal.update({ sortOrder: sortOrder === "asc" ? "desc" : "asc", page: 0 })}>{sortOrder === "asc" ? "↑" : "↓"}</button>
+        {search || dateFrom || typeFilter || statusFilter || sortBy !== "document_date" || sortOrder !== "desc" ? <button className="button" onClick={journal.reset}>{t("resetFilters")}</button> : null}
       </div>
       <DataTable<Document>
         rows={rows}
@@ -382,8 +376,8 @@ export function Documents() {
         <div className="table-footer">
           <span>{page + 1} / {pageCount} · {t("total")}: {total}</span>
           <span>
-            <button className="button" disabled={page === 0} onClick={() => setPage((current) => Math.max(0, current - 1))}>‹</button>
-            <button className="button" disabled={page >= pageCount - 1} onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}>›</button>
+            <button className="button" disabled={page === 0} onClick={() => journal.update({ page: Math.max(0, page - 1) })}>‹</button>
+            <button className="button" disabled={page >= pageCount - 1} onClick={() => journal.update({ page: Math.min(pageCount - 1, page + 1) })}>›</button>
           </span>
         </div>
       ) : null}

@@ -273,7 +273,7 @@ test("M01a: показатель открывает журнал с тем же 
   await loginAsManager(page);
 
   await page.getByRole("link", { name: /Черновики: .*Открыть список/ }).click();
-  await expect(page).toHaveURL(/\/documents\?status=draft&date_from=\d{4}-\d{2}-\d{2}/);
+  await expect(page).toHaveURL((url) => url.pathname === "/documents" && url.searchParams.get("status") === "draft" && /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get("date_from") ?? ""));
   await expect(page.getByRole("combobox", { name: "Фильтр: Статус" })).toHaveValue("draft");
   await expect(page.getByLabel("С даты")).not.toHaveValue("");
   await expect(page.getByRole("navigation", { name: "Команды раздела" }).getByRole("link", { name: "Документы" })).toBeVisible();
@@ -405,7 +405,7 @@ test("M03b: документ показывает ошибку поля и пр�
   await page.getByRole("link", { name: /к документам/i }).click();
   await expect(page).toHaveURL(/\/documents\/42$/);
   await page.getByRole("link", { name: /к документам/i }).click();
-  await expect(page).toHaveURL(/\/documents$/);
+  await expect(page).toHaveURL((url) => url.pathname === "/documents");
 });
 
 test("M03c: журналы оплат и кассы открывают форму по команде", async ({ page }) => {

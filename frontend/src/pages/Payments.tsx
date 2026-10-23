@@ -79,7 +79,8 @@ export function Payments() {
   const requestedEditId = positiveId(searchParams.get("edit_payment"));
   const requestedAllocationId = positiveId(searchParams.get("allocate_payment"));
   const requestedCreate = searchParams.get("create");
-  const editorIdentity = requestedAllocationId ? `allocate:${requestedAllocationId}` : requestedEditId ? `edit:${requestedEditId}` : documentFilterId ? `document:${documentFilterId}` : "new";
+  const createIdentity = requestedCreate === "customer_payment" || requestedCreate === "supplier_payment" ? `new:${requestedCreate}` : "new";
+  const editorIdentity = requestedAllocationId ? `allocate:${requestedAllocationId}` : requestedEditId ? `edit:${requestedEditId}` : documentFilterId ? `document:${documentFilterId}` : createIdentity;
   const [rows, setRows] = useState<Payment[]>([]);
   const [total, setTotal] = useState(0);
   const [refreshVersion, setRefreshVersion] = useState(0);
@@ -106,7 +107,16 @@ export function Payments() {
   const [contextSummary, setContextSummary] = useState<DocumentPaymentSummary | null>(null);
   const [contextLoading, setContextLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const selectedPayment = useRef<Payment | null>(null);
+  const savingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const editorContext = JSON.stringify([editorIdentity, documentFilterId, requestedCreate]);
+  const currentContext = useRef({ signature: editorContext });
+  if (currentContext.current.signature !== editorContext) currentContext.current = { signature: editorContext };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   const canAllocate = can("payments.allocate");
   const isPostedAllocation = allocatingPaymentId !== null;
@@ -170,7 +180,7 @@ export function Payments() {
     async function prepare() {
       const paymentId = requestedAllocationId ?? requestedEditId;
       if (paymentId) {
-        const row = selectedPayment.current?.id === paymentId ? selectedPayment.current : await api.payment(paymentId);
+        const row = await api.payment(paymentId);
         if (!active) return;
         if ((requestedAllocationId && (row.status !== "posted" || !canAllocate)) || (requestedEditId && (row.status !== "draft" || !can("payments.update")))) throw new Error(t("documentPaymentContextInvalid"));
         const options = requestedAllocationId ? await api.paymentAllocationOptions(row.partner_id, row.payment_type, row.id) : null;
@@ -179,7 +189,7 @@ export function Payments() {
         const next = formFromPayment(row);
         setBaseline(next);
         applyForm(next);
-        setServerRevision(JSON.stringify([row.updated_at ?? row, options?.map((option) => [option.document_id, option.outstanding_amount])]));
+        setServerRevision(JSON.stringify([row.updated_at, next, options?.map((option) => [option.document_id, option.outstanding_amount])]));
       } else if (documentFilterId) {
         setContextLoading(true);
         const summary = await api.documentPaymentSummary(documentFilterId);
@@ -306,15 +316,16 @@ export function Payments() {
 
   function resetForm() {
     draft.clear();
-    selectedPayment.current = null;
     applyForm(emptyPaymentForm());
     setAllocationOptions([]);
     setError("");
-    const next = new URLSearchParams(searchParams);
-    next.delete("create");
-    next.delete("edit_payment");
-    next.delete("allocate_payment");
-    setSearchParams(next, { replace: true, preventScrollReset: true });
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete("create");
+      next.delete("edit_payment");
+      next.delete("allocate_payment");
+      return next;
+    }, { replace: true, preventScrollReset: true });
   }
 
   function openEditorQuery(key: "create" | "edit_payment" | "allocate_payment", value: string) {
@@ -327,30 +338,27 @@ export function Payments() {
   }
 
   function createNew() {
-    if (!can("payments.create")) return;
+    if (savingRef.current || !can("payments.create")) return;
     if (documentFilterId && (!contextSummary?.payment_type || !canAllocate || Number(contextSummary.outstanding_amount) <= 0 || contextSummary.document_status !== "posted")) {
       setError(t("documentPaymentUnavailable"));
       return;
     }
-    selectedPayment.current = null;
     openEditorQuery("create", documentFilterId ? contextSummary!.payment_type! : "customer_payment");
   }
 
   function edit(row: Payment) {
-    if (row.status !== "draft") return;
-    selectedPayment.current = row;
+    if (savingRef.current || row.status !== "draft" || !can("payments.update")) return;
     openEditorQuery("edit_payment", String(row.id));
   }
 
   function editAllocations(row: Payment) {
-    if (row.status !== "posted" || !canAllocate) return;
-    selectedPayment.current = row;
+    if (savingRef.current || row.status !== "posted" || !canAllocate) return;
     openEditorQuery("allocate_payment", String(row.id));
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function save() {
-    if (saving || preparedIdentity !== editorIdentity) return;
+    if (savingRef.current || preparedIdentity !== editorIdentity) return;
     if (!partnerId) {
       setError(t("selectPartner"));
       return;
@@ -372,16 +380,25 @@ export function Payments() {
       return;
     }
     setError("");
+    savingRef.current = true;
     setSaving(true);
+    const savingContext = currentContext.current;
+    const isCurrentContext = () => mountedRef.current && currentContext.current === savingContext;
+    const completeSave = () => {
+      draft.clear();
+      if (isCurrentContext()) resetForm();
+      if (mountedRef.current) refreshJournal();
+    };
+    const finishSave = () => {
+      savingRef.current = false;
+      if (mountedRef.current) setSaving(false);
+    };
     const selectedAllocations = allocationInputs(allocations);
     if (isPostedAllocation && allocatingPaymentId) {
       api.replacePaymentAllocations(allocatingPaymentId, selectedAllocations)
-        .then(() => {
-          resetForm();
-          refreshJournal();
-        })
-        .catch((err) => setError(err instanceof Error ? err.message : t("apiAllocatePaymentError")))
-        .finally(() => setSaving(false));
+        .then(completeSave)
+        .catch((err) => { if (isCurrentContext()) setError(err instanceof Error ? err.message : t("apiAllocatePaymentError")); })
+        .finally(finishSave);
       return;
     }
     const payload: PaymentWrite = {
@@ -395,12 +412,9 @@ export function Payments() {
     if (canAllocate) payload.allocations = selectedAllocations;
     const request = editingId ? api.updatePayment(editingId, payload) : api.createPayment(payload);
     request
-      .then(() => {
-        resetForm();
-        refreshJournal();
-      })
-      .catch((err) => setError(err instanceof Error ? err.message : t("apiCreatePaymentError")))
-      .finally(() => setSaving(false));
+      .then(completeSave)
+      .catch((err) => { if (isCurrentContext()) setError(err instanceof Error ? err.message : t("apiCreatePaymentError")); })
+      .finally(finishSave);
   }
 
   function distributeAutomatically() {
@@ -418,16 +432,19 @@ export function Payments() {
   }
 
   async function post(id: number) {
+    if (savingRef.current) return;
     if (!(await ask({ message: t("postPaymentConfirm").replace("{id}", String(id)), confirmLabel: t("post") }))) return;
     api.postPayment(id).then(refreshJournal).catch((err) => setError(err instanceof Error ? err.message : t("apiPostPaymentError")));
   }
 
   async function cancel(id: number) {
+    if (savingRef.current) return;
     if (!(await ask({ message: t("cancelPaymentConfirm").replace("{id}", String(id)), confirmLabel: t("cancel"), danger: true }))) return;
     api.cancelPayment(id).then(refreshJournal).catch((err) => setError(err instanceof Error ? err.message : t("apiCancelPaymentError")));
   }
 
   async function removeDraft(id: number) {
+    if (savingRef.current) return;
     if (!(await ask({ message: `${t("deleteDraftConfirm")} #${id}`, confirmLabel: t("deleteDraft"), danger: true }))) return;
     api.deletePayment(id).then(() => {
       if (editingId === id) resetForm();
@@ -460,7 +477,7 @@ export function Payments() {
         <Link className="button" to="/payments?page=1">{t("clearDocumentPaymentFilter")}</Link>
       </div> : null}
       {contextLoading ? <p role="status">{t("documentPaymentContextLoading")}</p> : null}
-      <DraftRecoveryNotice draft={draft} />
+      <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><DraftRecoveryNotice draft={draft} /></fieldset>
       {editorOpen ? (
       <div className="panel payment-editor" style={{ marginBottom: 10 }}>
         {isPostedAllocation ? <div className="payment-editor-heading">{t("reallocatePostedPayment")} #{allocatingPaymentId}</div> : null}
@@ -625,12 +642,12 @@ export function Payments() {
             header: t("actions"),
             render: (row) => (
               <div className="payment-row-actions">
-                {row.status === "draft" && can("payments.update") ? <button className="button" onClick={() => edit(row)}>{t("edit")}</button> : null}
-                {row.status === "draft" && can("payments.post") ? <button data-testid={`payment-post-${row.id}`} className="button primary" onClick={() => post(row.id)}>{t("post")}</button> : null}
-                {row.status === "posted" && row.payment_type !== "refund" && canAllocate ? <button className="button" onClick={() => editAllocations(row)}>{t("allocate")}</button> : null}
+                {row.status === "draft" && can("payments.update") ? <button className="button" disabled={saving} onClick={() => edit(row)}>{t("edit")}</button> : null}
+                {row.status === "draft" && can("payments.post") ? <button data-testid={`payment-post-${row.id}`} className="button primary" disabled={saving} onClick={() => post(row.id)}>{t("post")}</button> : null}
+                {row.status === "posted" && row.payment_type !== "refund" && canAllocate ? <button className="button" disabled={saving} onClick={() => editAllocations(row)}>{t("allocate")}</button> : null}
                 {(row.status === "posted" && can("payments.cancel")) || (row.status === "draft" && can("payments.delete")) ? <details className="row-more-actions"><summary className="button">{t("moreActions")}</summary><div>
-                  {row.status === "posted" && can("payments.cancel") ? <button className="button" onClick={() => cancel(row.id)}>{t("cancel")}</button> : null}
-                  {row.status === "draft" && can("payments.delete") ? <button className="button" onClick={() => removeDraft(row.id)}>{t("deleteDraft")}</button> : null}
+                  {row.status === "posted" && can("payments.cancel") ? <button className="button" disabled={saving} onClick={() => cancel(row.id)}>{t("cancel")}</button> : null}
+                  {row.status === "draft" && can("payments.delete") ? <button className="button" disabled={saving} onClick={() => removeDraft(row.id)}>{t("deleteDraft")}</button> : null}
                 </div></details> : null}
               </div>
             )

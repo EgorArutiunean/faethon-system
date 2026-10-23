@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { DataTable } from "../components/DataTable";
@@ -45,6 +45,11 @@ export function Documents() {
   const [error, setError] = useState("");
   const requestedType = searchParams.get("create");
   const createIdentity = isDraftDocumentType(requestedType) ? requestedType : "general";
+  const currentCreateIdentity = useRef(createIdentity);
+  currentCreateIdentity.current = createIdentity;
+  const mounted = useRef(true);
+  const creatingRef = useRef(false);
+  const [creating, setCreating] = useState(false);
   const [preparedCreateIdentity, setPreparedCreateIdentity] = useState(createIdentity);
   const [draftOpen, setDraftOpen] = useState(isDraftDocumentType(requestedType));
   const [draftForm, setDraftForm] = useState({
@@ -76,8 +81,7 @@ export function Documents() {
       const saved = value as CreateInput;
       return typeof saved.partnerSearch === "string" && Boolean(saved.form)
         && Object.keys(draftForm).every((key) => typeof saved.form[key as keyof typeof draftForm] === "string")
-        && isDraftDocumentType(saved.form.document_type)
-        && (!isDraftDocumentType(requestedType) || saved.form.document_type === requestedType);
+        && isDraftDocumentType(saved.form.document_type);
     },
     onRestore: (saved) => {
       setDraftForm(saved.form);
@@ -89,6 +93,11 @@ export function Documents() {
     },
     onDiscard: () => resetCreateForm(true),
   });
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   useEffect(() => {
     if (preparedCreateIdentity === createIdentity) return;
@@ -121,6 +130,7 @@ export function Documents() {
   }
 
   function createDraft() {
+    if (creatingRef.current || !can("documents.create")) return;
     setError("");
     if (!draftForm.warehouse_id) {
       failValidation(t("selectWarehouse"));
@@ -141,6 +151,9 @@ export function Documents() {
       }
     }
 
+    creatingRef.current = true;
+    setCreating(true);
+    const submittedIdentity = createIdentity;
     api
       .createDocument({
         document_type: draftForm.document_type,
@@ -155,12 +168,16 @@ export function Documents() {
       .then((doc) => {
         draft.clear();
         showToast("success", t("created"));
-        navigate(`/documents/${doc.id}`);
+        if (mounted.current && currentCreateIdentity.current === submittedIdentity) navigate(`/documents/${doc.id}`);
       })
       .catch((exc) => {
         const message = exc instanceof Error ? exc.message : t("apiCreateDocumentError");
         setError(message);
         showToast("error", message);
+      })
+      .finally(() => {
+        creatingRef.current = false;
+        if (mounted.current) setCreating(false);
       });
   }
 
@@ -293,10 +310,11 @@ export function Documents() {
       {dialog}
       <div className="document-registry-heading">
         <div><h1>{t("documents")}</h1><span>{t("documentRegistryHint")}</span></div>
-        <button className="button primary" disabled={!can("documents.create")} onClick={() => { if (draftOpen) { draft.clear(); resetCreateForm(false); } else setDraftOpen(true); }} aria-expanded={draftOpen} aria-controls="document-draft-form">{draftOpen ? t("close") : t("createDocument")}</button>
+        <button className="button primary" disabled={creating || !can("documents.create")} onClick={() => { if (draftOpen) { draft.clear(); resetCreateForm(false); } else setDraftOpen(true); }} aria-expanded={draftOpen} aria-controls="document-draft-form">{draftOpen ? t("close") : t("createDocument")}</button>
       </div>
       {draftOpen ? <section className="panel document-draft-section" id="document-draft-form" aria-label={t("createDocument")}>
         <div className="document-section-title"><h2>{t("createDocument")}</h2></div>
+        <fieldset disabled={creating} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
         <DraftRecoveryNotice draft={draft} />
         <div className="document-draft-grid form-grid">
         <div className="field">
@@ -351,7 +369,8 @@ export function Documents() {
           </>
         ) : null}
         </div>
-        <div className="document-draft-actions"><button data-testid="draft-document-create" className="button primary" title={!can("documents.create") ? t("noPermission") : ""} disabled={!can("documents.create")} onClick={createDraft}>{t("createDocument")}</button></div>
+        <div className="document-draft-actions"><button data-testid="draft-document-create" className="button primary" title={!can("documents.create") ? t("noPermission") : ""} disabled={creating || !can("documents.create")} onClick={createDraft}>{creating ? t("loading") : t("createDocument")}</button></div>
+        </fieldset>
       </section> : null}
       {error ? <div className="panel error-panel">{error}</div> : null}
       <section className="document-registry-panel panel" aria-label={t("documentRegistry")}>

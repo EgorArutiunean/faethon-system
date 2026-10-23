@@ -91,6 +91,8 @@ export function useLocalDraft<T>(options: Options<T>): LocalDraftStatus {
 
   function clear() {
     try { localStorage.removeItem(key); } catch { setStorageError(true); }
+    // A completed request may belong to an editor the user has already left.
+    if (active.current?.key !== key || active.current.revision !== options.revision) return;
     active.current = { key, revision: options.revision, blocked: false };
     setRecoveredAt(null);
     setStale(false);

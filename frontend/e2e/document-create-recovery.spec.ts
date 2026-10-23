@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-async function mockCreate(page: Page) {
+async function mockCreate(page: Page, options: { beforeCreate?: () => Promise<void>; failFirst?: boolean } = {}) {
   const posts: unknown[] = [];
   await page.addInitScript(() => localStorage.setItem("buy-modern-token", "create-test"));
   await page.route("**/api/v1/**", async (route) => {
@@ -10,6 +10,11 @@ async function mockCreate(page: Page) {
       await route.fulfill({ json: { id: 2, email: "manager@example.com", full_name: "Менеджер", role_names: ["manager"], must_change_password: false, permissions: ["documents.read", "documents.create", "documents.update", "warehouses.read", "partners.read"] } });
     } else if (path === "/api/v1/documents" && request.method() === "POST") {
       posts.push(request.postDataJSON());
+      await options.beforeCreate?.();
+      if (options.failFirst && posts.length === 1) {
+        await route.fulfill({ status: 503, json: { detail: "Сохранение временно недоступно" } });
+        return;
+      }
       await route.fulfill({ json: { ...request.postDataJSON(), id: 42, total_amount: "0", currency_code: "RUB_PMR", exchange_rate: "1", foreign_total_amount: "0", posting_version: 0, lines: [] } });
     } else if (path === "/api/v1/documents/42") {
       await route.fulfill({ json: { id: 42, document_type: "incoming", document_date: "2026-10-22", status: "draft", warehouse_id: 1, partner_id: 1, total_amount: "0", currency_code: "RUB_PMR", exchange_rate: "1", foreign_total_amount: "0", posting_version: 0, lines: [] } });
@@ -80,4 +85,41 @@ test("быстрая новая продажа не восстанавливае
   await expect(page.getByTestId("draft-document-type")).toHaveValue("incoming");
   await expect(page.getByTestId("draft-document-number")).toHaveValue("GENERAL-INCOMING");
   expect(posts).toHaveLength(0);
+});
+
+test("явная смена типа в быстром создании сохраняется вместе с введёнными реквизитами", async ({ page }) => {
+  const posts = await mockCreate(page);
+  await page.goto("/documents?create=outgoing");
+  await page.getByTestId("draft-document-number").fill("SWITCHED-TYPE");
+  await page.getByTestId("draft-document-type").selectOption("incoming");
+  await page.getByTestId("draft-document-warehouse").selectOption("2");
+  await page.getByTestId("draft-document-partner").selectOption("1");
+  await page.reload();
+  await expect(page.getByTestId("draft-document-type")).toHaveValue("incoming");
+  await expect(page.getByTestId("draft-document-number")).toHaveValue("SWITCHED-TYPE");
+  await expect(page.getByTestId("draft-document-warehouse")).toHaveValue("2");
+  await expect(page.getByTestId("draft-document-partner")).toHaveValue("1");
+  expect(posts).toHaveLength(0);
+});
+
+test("медленное создание отправляется один раз, после ошибки можно повторить без потери ввода", async ({ page }) => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  const posts = await mockCreate(page, { beforeCreate: () => pending, failFirst: true });
+  await page.goto("/documents?create=incoming");
+  await page.getByTestId("draft-document-number").fill("SINGLE-CREATE");
+  await page.getByTestId("draft-document-warehouse").selectOption("1");
+  await page.getByTestId("draft-document-partner").selectOption("1");
+  await page.getByTestId("draft-document-create").evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
+  await expect.poll(() => posts.length).toBe(1);
+  await expect(page.getByTestId("draft-document-create")).toBeDisabled();
+  await expect(page.getByTestId("draft-document-type")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Закрыть", exact: true })).toBeDisabled();
+  release();
+  await expect(page.locator(".error-panel").first()).toContainText("Сохранение временно недоступно");
+  await expect(page.getByTestId("draft-document-create")).toBeEnabled();
+  await expect(page.getByTestId("draft-document-number")).toHaveValue("SINGLE-CREATE");
+  await page.getByTestId("draft-document-create").click();
+  await expect(page).toHaveURL(/\/documents\/42$/);
+  expect(posts).toHaveLength(2);
 });

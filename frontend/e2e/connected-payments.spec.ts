@@ -19,7 +19,9 @@ async function mockConnectedApi(page: Page, allowedPermissions = permissions) {
     mutations: [] as Array<{ path: string; method: string; payload: Record<string, unknown> }>,
     documentQueries: [] as string[],
     summaryRequests: 0,
+    paymentReads: 0,
     failCreate: false,
+    saveDelay: null as Promise<void> | null,
   };
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
@@ -35,11 +37,12 @@ async function mockConnectedApi(page: Page, allowedPermissions = permissions) {
       state.documentQueries.push(url.searchParams.get("document_id") ?? "");
       await route.fulfill({ json: { items: state.paymentRows, total: state.paymentRows.length, offset: 0, limit: 25 } }); return;
     }
-    if (path.endsWith("/payments/7") && request.method() === "GET") { await route.fulfill({ json: state.payment }); return; }
+    if (path.endsWith("/payments/7") && request.method() === "GET") { state.paymentReads += 1; await route.fulfill({ json: state.payment }); return; }
     if (path.endsWith("/payments/allocation-options")) { await route.fulfill({ json: [{ document_id: 42, document_number: document.number, document_date: document.document_date, total_amount: "100.00", allocated_amount: "30.00", outstanding_amount: state.optionsOutstanding }] }); return; }
     if (path.endsWith("/payments") && request.method() === "POST") {
       const payload = request.postDataJSON() as Record<string, unknown>;
       state.mutations.push({ path, method: "POST", payload });
+      if (state.saveDelay) await state.saveDelay;
       if (state.failCreate) { await route.fulfill({ status: 409, json: { detail: "Связь прервана. Повторите сохранение." } }); return; }
       const created = { ...structuredClone(originalPayment), ...payload, id: 9 };
       state.paymentRows.push(created as typeof originalPayment);
@@ -47,10 +50,12 @@ async function mockConnectedApi(page: Page, allowedPermissions = permissions) {
     }
     if (path.endsWith("/payments/7") && request.method() === "PATCH") {
       state.mutations.push({ path, method: "PATCH", payload: request.postDataJSON() as Record<string, unknown> });
+      if (state.saveDelay) await state.saveDelay;
       await route.fulfill({ json: { ...state.payment, ...request.postDataJSON(), updated_at: "2026-10-22T10:00:00Z" } }); return;
     }
     if (path.endsWith("/payments/7/allocations") && request.method() === "PUT") {
       state.mutations.push({ path, method: "PUT", payload: request.postDataJSON() as Record<string, unknown> });
+      if (state.saveDelay) await state.saveDelay;
       await route.fulfill({ json: state.payment }); return;
     }
     if (path.endsWith("/logistics/tasks")) { await route.fulfill({ json: [
@@ -216,4 +221,112 @@ test("RECOVERY-PAYMENT-04: связанная оплата сохраняет ч
   await expect(page.getByTestId("payment-amount")).toHaveValue("15.00");
   await expect(page.getByTestId("payment-allocation-42")).toHaveValue("15.00");
   expect(state.mutations).toHaveLength(0);
+});
+
+test("RECOVERY-PAYMENT-05: быстрые приход и выплата восстанавливают разные формы", async ({ page }) => {
+  const state = await mockConnectedApi(page);
+  await login(page);
+  await page.goto("/payments?create=customer_payment&page=1");
+  await page.getByTestId("payment-partner").selectOption("2");
+  await page.getByTestId("payment-amount").fill("18.50");
+  await page.goto("/payments?create=supplier_payment&page=1");
+  await expect(page.getByTestId("payment-type")).toHaveValue("supplier_payment");
+  await expect(page.getByTestId("payment-partner")).toHaveValue("");
+  await expect(page.getByTestId("payment-amount")).toHaveValue("");
+  await page.getByTestId("payment-partner").selectOption("2");
+  await page.getByTestId("payment-amount").fill("26.75");
+  await page.goto("/payments?create=customer_payment&page=1");
+  await expect(page.getByTestId("payment-type")).toHaveValue("customer_payment");
+  await expect(page.getByTestId("payment-amount")).toHaveValue("18.50");
+  await page.goto("/payments?create=supplier_payment&page=1");
+  await expect(page.getByTestId("payment-amount")).toHaveValue("26.75");
+  expect(state.mutations).toHaveLength(0);
+});
+
+test("RECOVERY-PAYMENT-06: намеренная смена направления восстанавливается в том же черновике", async ({ page }) => {
+  const state = await mockConnectedApi(page);
+  await login(page);
+  await page.goto("/payments?create=customer_payment&page=1");
+  await page.getByTestId("payment-partner").selectOption("2");
+  await page.getByTestId("payment-type").selectOption("supplier_payment");
+  await page.getByTestId("payment-amount").fill("23.50");
+  await page.reload();
+  await expect(page.getByTestId("payment-type")).toHaveValue("supplier_payment");
+  await expect(page.getByTestId("payment-partner")).toHaveValue("2");
+  await expect(page.getByTestId("payment-amount")).toHaveValue("23.50");
+  expect(state.mutations).toHaveLength(0);
+});
+
+test("RECOVERY-PAYMENT-07: открытие строки журнала проверяет свежую серверную версию перед восстановлением", async ({ page }) => {
+  const state = await mockConnectedApi(page);
+  await login(page);
+  await page.goto("/payments?edit_payment=7&page=1");
+  await page.getByTestId("payment-amount").fill("45");
+  await page.goto("/payments?page=1");
+  state.payment.amount = "55.00";
+  state.payment.updated_at = "2026-10-22T11:00:00Z";
+  const readsBeforeOpen = state.paymentReads;
+  await page.getByRole("button", { name: "Изменить", exact: true }).click();
+  await expect(page.getByTestId("payment-amount")).toHaveValue("55.00");
+  await expect(page.getByText("Сохранённый ввод относится к прежней версии записи. Проверьте актуальные данные.", { exact: true })).toBeVisible();
+  expect(state.paymentReads).toBeGreaterThan(readsBeforeOpen);
+  expect(state.mutations).toHaveLength(0);
+});
+
+test("RECOVERY-PAYMENT-08: изменение распределения проверяется даже без изменения даты самой оплаты", async ({ page }) => {
+  const state = await mockConnectedApi(page);
+  state.payment.status = "posted";
+  await login(page);
+  await page.goto("/payments?allocate_payment=7&page=1");
+  await page.getByTestId("payment-allocation-42").fill("20");
+  state.payment.allocations[0].amount = "25.00";
+  state.payment.allocated_amount = "25.00";
+  state.payment.unallocated_amount = "5.00";
+  await page.reload();
+  await expect(page.getByText("Сохранённый ввод относится к прежней версии записи. Проверьте актуальные данные.", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("payment-allocation-42")).toHaveValue("25.00");
+  expect(state.mutations).toHaveLength(0);
+});
+
+test("PAYMENT-SAVE-01: во время сохранения строки заблокированы, поздний ответ сохраняет новый контекст журнала", async ({ page }) => {
+  const state = await mockConnectedApi(page);
+  let releaseSave!: () => void;
+  state.saveDelay = new Promise<void>((resolve) => { releaseSave = resolve; });
+  await login(page);
+  await page.goto("/payments?document_id=42&create=customer_payment&page=1");
+  await page.getByTestId("payment-amount").fill("25");
+  await page.getByTestId("payment-save").click();
+  await expect.poll(() => state.mutations.length).toBe(1);
+  await expect(page.getByRole("button", { name: "Изменить", exact: true })).toBeDisabled();
+  await expect(page.getByTestId("payment-post-7")).toBeDisabled();
+  await page.getByRole("link", { name: "Все оплаты", exact: true }).click();
+  await expect.poll(() => state.documentQueries.at(-1)).toBe("");
+  await page.getByRole("textbox", { name: "Поиск", exact: true }).fill("Новый поиск");
+  const completed = page.waitForResponse((response) => response.url().endsWith("/api/v1/payments") && response.request().method() === "POST");
+  releaseSave();
+  await completed;
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await expect(page).not.toHaveURL(/document_id=42/);
+  await expect(page.getByRole("textbox", { name: "Поиск", exact: true })).toHaveValue("Новый поиск");
+  await expect(page.getByTestId("payment-amount")).toHaveCount(0);
+  expect(state.mutations).toHaveLength(1);
+});
+
+test("PAYMENT-SAVE-02: завершение оплаты после ухода со страницы не возвращает пользователя в журнал", async ({ page }) => {
+  const state = await mockConnectedApi(page);
+  let releaseSave!: () => void;
+  state.saveDelay = new Promise<void>((resolve) => { releaseSave = resolve; });
+  await login(page);
+  await page.goto("/payments?document_id=42&create=customer_payment&page=1");
+  await page.getByTestId("payment-save").click();
+  await expect.poll(() => state.mutations.length).toBe(1);
+  await page.locator(".payment-document-context").getByRole("link", { name: /Документ/ }).click();
+  await expect(page.getByRole("heading", { name: /OUT-REL-42/ })).toBeVisible();
+  const completed = page.waitForResponse((response) => response.url().endsWith("/api/v1/payments") && response.request().method() === "POST");
+  releaseSave();
+  await completed;
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await expect(page).toHaveURL(/\/documents\/42$/);
+  await expect(page.getByRole("heading", { name: /OUT-REL-42/ })).toBeVisible();
+  expect(state.mutations).toHaveLength(1);
 });

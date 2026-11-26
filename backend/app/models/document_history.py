@@ -1,11 +1,14 @@
 from datetime import date, datetime
-from sqlalchemy import Date, DateTime, String, Text, UniqueConstraint, Index, func
+
+from sqlalchemy import Date, DateTime, Index, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
+
 from app.db.session import Base
 
 
 class DocumentHistory(Base):
     """Immutable legacy snapshots, deliberately outside operational documents."""
+
     __tablename__ = "document_history"
     __table_args__ = (
         UniqueConstraint("source_system", "source_key", name="uq_document_history_source"),
@@ -23,4 +26,6 @@ class DocumentHistory(Base):
     partner_name: Mapped[str] = mapped_column(String(300))
     partner_code: Mapped[str] = mapped_column(String(40))
     payload: Mapped[str] = mapped_column(Text)
-    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    imported_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

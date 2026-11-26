@@ -90,7 +90,11 @@ def product_options(
     search: str | None = Query(default=None, max_length=200),
     limit: int = Query(default=50, ge=1, le=100),
 ):
-    stmt = select(Product).options(selectinload(Product.group), selectinload(Product.unit)).where(Product.is_active.is_(True))
+    stmt = (
+        select(Product)
+        .options(selectinload(Product.group), selectinload(Product.unit))
+        .where(Product.is_active.is_(True))
+    )
     normalized_search = search.strip() if search else ""
     if normalized_search:
         pattern = f"%{normalized_search}%"

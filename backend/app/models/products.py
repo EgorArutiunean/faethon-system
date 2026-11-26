@@ -1,7 +1,7 @@
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import Date, Boolean, CheckConstraint, ForeignKey, Index, Numeric, String, Text
+from sqlalchemy import Boolean, CheckConstraint, Date, ForeignKey, Index, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
@@ -39,7 +39,10 @@ class Product(TimestampMixin, Base):
         CheckConstraint(
             "base_price IS NULL OR base_price >= 0", name="ck_products_base_price_nonnegative"
         ),
-        CheckConstraint("opening_unit_cost IS NULL OR opening_unit_cost >= 0", name="ck_products_opening_cost_nonnegative"),
+        CheckConstraint(
+            "opening_unit_cost IS NULL OR opening_unit_cost >= 0",
+            name="ck_products_opening_cost_nonnegative",
+        ),
         Index("ix_products_group_name_id", "group_id", "name", "id"),
         Index(
             "ix_products_name_trgm",

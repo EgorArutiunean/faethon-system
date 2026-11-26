@@ -1,14 +1,35 @@
 from datetime import date, datetime
 from decimal import Decimal
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint, func
+
+from sqlalchemy import (
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
+
 from app.db.session import Base
+
 
 class InventoryOpening(Base):
     __tablename__ = "inventory_openings"
     __table_args__ = (
-        UniqueConstraint("batch_key", "product_id", "warehouse_id", name="uq_inventory_opening_batch_product_warehouse"),
-        CheckConstraint("quantity >= 0 AND unit_cost >= 0 AND amount >= 0 AND sale_price >= 0", name="ck_inventory_opening_nonnegative"),
+        UniqueConstraint(
+            "batch_key",
+            "product_id",
+            "warehouse_id",
+            name="uq_inventory_opening_batch_product_warehouse",
+        ),
+        CheckConstraint(
+            "quantity >= 0 AND unit_cost >= 0 AND amount >= 0 AND sale_price >= 0",
+            name="ck_inventory_opening_nonnegative",
+        ),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     batch_key: Mapped[str] = mapped_column(String(64))

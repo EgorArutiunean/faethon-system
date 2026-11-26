@@ -309,7 +309,7 @@ export function Documents() {
     <div className="document-registry">
       {dialog}
       <div className="document-registry-heading">
-        <div><h1>{t("documents")}</h1><span>{t("documentRegistryHint")}</span></div>
+        <div><h1>{t("documents")}</h1><Link to="/document-history">История накладных из старой базы</Link><br /><span>{t("documentRegistryHint")}</span></div>
         <button className="button primary" disabled={creating || !can("documents.create")} onClick={() => { if (draftOpen) { draft.clear(); resetCreateForm(false); } else setDraftOpen(true); }} aria-expanded={draftOpen} aria-controls="document-draft-form">{draftOpen ? t("close") : t("createDocument")}</button>
       </div>
       {draftOpen ? <section className="panel document-draft-section" id="document-draft-form" aria-label={t("createDocument")}>

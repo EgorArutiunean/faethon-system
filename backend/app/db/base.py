@@ -1,5 +1,3 @@
-from app.models.document_history import DocumentHistory
-from app.models.opening_stock import InventoryOpening
 from app.models.accounting import (
     AuditLog,
     CashOperation,

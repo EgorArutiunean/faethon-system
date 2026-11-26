@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Wholesale Business Workflow — Interactive Mind Map</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --card: #171b24;
+      --card-hover: #1e2431;
+      --border: #2a3142;
+      --fg: #e6eaf2;
+      --muted: #9aa4b8;
+      --primary: #4f8cff;
+      --primary-fg: #ffffff;
+      --warning: #f59e0b;
+      --c1: #4f8cff;
+      --c2: #22c55e;
+      --c3: #f59e0b;
+      --c4: #a855f7;
+      --c5: #ec4899;
+      --c6: #06b6d4;
+    }
+    html.light {
+      --bg: #f6f8fb;
+      --card: #ffffff;
+      --card-hover: #f1f5f9;
+      --border: #dce2ec;
+      --fg: #111827;
+      --muted: #5b667a;
+      --primary: #2563eb;
+      --primary-fg: #ffffff;
+      --warning: #d97706;
+      --c1: #2563eb;
+      --c2: #16a34a;
+      --c3: #d97706;
+      --c4: #9333ea;
+      --c5: #db2777;
+      --c6: #0891b2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px 40px;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container {
+      max-width: 1020px;
+      margin: 0 auto;
+    }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .header p {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    button {
+      font: inherit;
+      cursor: pointer;
+    }
+    .tab-btn {
+      padding: 6px 12px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--card);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { color: var(--fg); border-color: var(--primary); }
+    .tab-btn.active {
+      background: var(--primary);
+      color: var(--primary-fg);
+      border-color: var(--primary);
+    }
+    .pill-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--card);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .pill-btn.active {
+      background: var(--primary);
+      color: var(--primary-fg);
+      border-color: var(--primary);
+    }
+    .hint { font-size: 12px; color: var(--muted); }
+    .hidden { display: none !important; }
+
+    /* Radial Mind Map */
+    .radial-wrap {
+      position: relative;
+      width: 100%;
+      height: 280px;
+      margin-bottom: 16px;
+    }
+    .radial-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .radial-grid {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: 1fr 240px 1fr;
+      gap: 16px;
+      height: 100%;
+      align-items: center;
+    }
+    .col-stack {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      height: 100%;
+      padding: 4px 0;
+    }
+    .node-btn {
+      text-align: left;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--fg);
+      transition: all 0.15s ease;
+    }
+    .node-btn:hover { background: var(--card-hover); }
+    .node-title {
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .node-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .hub {
+      text-align: center;
+      padding: 18px 14px;
+      border-radius: 14px;
+      background: var(--card);
+      border: 2px solid var(--primary);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+    }
+    .hub-tag {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--primary);
+    }
+    .hub-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin-top: 4px;
+    }
+    .hub-desc {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    .hub-ru {
+      font-size: 11px;
+      color: var(--muted);
+      opacity: 0.8;
+      margin-top: 4px;
+    }
+
+    /* Detail Strip */
+    .detail-box {
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+    .detail-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .detail-title { font-size: 14px; font-weight: 700; }
+    .detail-flow { font-size: 12px; color: var(--muted); margin-left: 8px; }
+    .cards-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .cards-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .cards-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .card {
+      padding: 12px;
+      border-radius: 10px;
+      background: var(--card);
+      border: 1px solid var(--border);
+    }
+    .card-h { font-size: 12px; font-weight: 700; margin-bottom: 4px; }
+    .card-p { font-size: 12px; color: var(--muted); line-height: 1.45; }
+    .contour-item {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 12px;
+      margin-top: 8px;
+    }
+
+    /* Roles Table */
+    .table-wrap {
+      overflow-x: auto;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { font-size: 12px; color: var(--muted); font-weight: 600; }
+    tr:last-child td { border-bottom: none; }
+
+    @media (max-width: 780px) {
+      .radial-wrap { height: auto; }
+      .radial-svg { display: none; }
+      .radial-grid { grid-template-columns: 1fr; gap: 10px; }
+      .col-stack { gap: 8px; }
+      .cards-4, .cards-3, .cards-2 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <h1>Wholesale Business Workflow — Interactive Mind Map</h1>
+        <p>Standalone offline map (English-first with Russian trade terms) • Click any stage to zoom into its Level-2 Mind Map</p>
+      </div>
+      <button class="tab-btn" id="theme-btn" onclick="toggleTheme()">Switch to Light Theme</button>
+    </div>
+
+    <!-- Level 1 Navigation -->
+    <div id="bar-l1" class="topbar">
+      <div class="btn-group">
+        <button id="tab-map" onclick="setView('map')" class="tab-btn active">Mind Map</button>
+        <button id="tab-loop" onclick="setView('loop')" class="tab-btn">Goods vs. Cash</button>
+        <button id="tab-roles" onclick="setView('roles')" class="tab-btn">Roles (7 Staff)</button>
+      </div>
+      <span id="view-hint" class="hint">Click a stage to preview, or click Expand Mind Map → to zoom in</span>
+    </div>
+
+    <!-- Level 2 Navigation -->
+    <div id="bar-l2" class="topbar hidden">
+      <div class="btn-group">
+        <button onclick="exitStage()" class="tab-btn">← Full Loop</button>
+        <span id="l2-crumb" style="font-weight:700; font-size:13px; margin-left:6px;"></span>
+      </div>
+      <div class="btn-group">
+        <span class="hint" style="margin-right:4px;">Stage:</span>
+        <div id="l2-pills" class="btn-group"></div>
+      </div>
+    </div>
+
+    <!-- LEVEL 1: Full Loop Mind Map -->
+    <div id="view-map">
+      <div class="radial-wrap">
+        <svg class="radial-svg" viewBox="0 0 980 280" preserveAspectRatio="none">
+          <path id="c-0" d="M 370 140 C 315 140, 305 42, 260 42" fill="none" stroke="var(--c1)" stroke-width="2.6" stroke-opacity="0.9" />
+          <path id="c-1" d="M 370 140 C 315 140, 305 140, 260 140" fill="none" stroke="var(--c2)" stroke-width="1.8" stroke-opacity="0.35" />
+          <path id="c-2" d="M 370 140 C 315 140, 305 238, 260 238" fill="none" stroke="var(--c3)" stroke-width="1.8" stroke-opacity="0.35" />
+          <path id="c-3" d="M 610 140 C 665 140, 675 42, 720 42" fill="none" stroke="var(--c4)" stroke-width="1.8" stroke-opacity="0.35" />
+          <path id="c-4" d="M 610 140 C 665 140, 675 140, 720 140" fill="none" stroke="var(--c5)" stroke-width="1.8" stroke-opacity="0.35" />
+          <path id="c-5" d="M 610 140 C 665 140, 675 238, 720 238" fill="none" stroke="var(--c6)" stroke-width="1.8" stroke-opacity="0.35" />
+        </svg>
+
+        <div class="radial-grid">
+          <div class="col-stack">
+            <button onclick="clickL1(0)" id="b-0" class="node-btn">
+              <div class="node-title">1. Procurement &amp; Trip (Закупка)</div>
+              <div class="node-sub">Plan vs Fact PO • Cash advance</div>
+            </button>
+            <button onclick="clickL1(1)" id="b-1" class="node-btn">
+              <div class="node-title">2. Receiving &amp; Stock (Поступление)</div>
+              <div class="node-sub">Fact qty • Loss codes • Thu count</div>
+            </button>
+            <button onclick="clickL1(2)" id="b-2" class="node-btn">
+              <div class="node-title">3. Pricing &amp; Margin (Цены)</div>
+              <div class="node-sub">Base price • Manual &amp; auto review</div>
+            </button>
+          </div>
+
+          <div class="hub">
+            <div class="hub-tag">Business Loop</div>
+            <div class="hub-title">Wholesale Trade</div>
+            <div class="hub-desc">Cash → Buy → Stock → Call → Deliver → Reconcile</div>
+            <div class="hub-ru">(Касса → Закупка → Склад → Прозвон → Развозка → Сверка)</div>
+          </div>
+
+          <div class="col-stack">
+            <button onclick="clickL1(3)" id="b-3" class="node-btn">
+              <div class="node-title">4. Call Tasks (Прозвон)</div>
+              <div class="node-sub">4 statuses • Linked tasks &amp; docs</div>
+            </button>
+            <button onclick="clickL1(4)" id="b-4" class="node-btn">
+              <div class="node-title">5. Picking &amp; Delivery (Развозка)</div>
+              <div class="node-sub">Pay status • Return vs Write-off</div>
+            </button>
+            <button onclick="clickL1(5)" id="b-5" class="node-btn">
+              <div class="node-title">6. Cash &amp; Partners (Касса)</div>
+              <div class="node-sub">Reconciliation • Balance offset</div>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="detail-box">
+        <div class="detail-head">
+          <div>
+            <span id="stage-title" class="detail-title"></span>
+            <span id="stage-flow" class="detail-flow"></span>
+          </div>
+          <button onclick="openStage(currentStage)" class="tab-btn active">Expand Mind Map →</button>
+        </div>
+        <div id="stage-cards" class="cards-4"></div>
+      </div>
+    </div>
+
+    <!-- LEVEL 2: Stage Drill-Down Mind Map -->
+    <div id="view-l2" class="hidden">
+      <div class="radial-wrap">
+        <svg class="radial-svg" viewBox="0 0 980 280" preserveAspectRatio="none">
+          <path id="s-0" d="M 370 140 C 315 140, 305 42, 260 42" fill="none" stroke="var(--primary)" stroke-width="2.4" stroke-opacity="0.9" />
+          <path id="s-1" d="M 370 140 C 315 140, 305 140, 260 140" fill="none" stroke="var(--primary)" stroke-width="1.8" stroke-opacity="0.35" />
+          <path id="s-2" d="M 370 140 C 315 140, 305 238, 260 238" fill="none" stroke="var(--primary)" stroke-width="1.8" stroke-opacity="0.35" />
+          <path id="s-3" d="M 610 140 C 665 140, 675 42, 720 42" fill="none" stroke="var(--primary)" stroke-width="1.8" stroke-opacity="0.35" />
+          <path id="s-4" d="M 610 140 C 665 140, 675 140, 720 140" fill="none" stroke="var(--primary)" stroke-width="1.8" stroke-opacity="0.35" />
+          <path id="s-5" d="M 610 140 C 665 140, 675 238, 720 238" fill="none" stroke="var(--primary)" stroke-width="1.8" stroke-opacity="0.35" />
+        </svg>
+
+        <div class="radial-grid">
+          <div class="col-stack" id="l2-left"></div>
+          <div class="hub" id="l2-hub">
+            <div class="hub-tag" id="l2-hub-tag"></div>
+            <div class="hub-title" id="l2-hub-title"></div>
+            <div class="hub-desc">Click any item to inspect how it works</div>
+          </div>
+          <div class="col-stack" id="l2-right"></div>
+        </div>
+      </div>
+
+      <div class="detail-box">
+        <div class="detail-head">
+          <span id="sub-title" class="detail-title"></span>
+          <span id="sub-role" class="hint"></span>
+        </div>
+        <div class="cards-3">
+          <div class="card">
+            <div class="card-h" style="color:var(--primary);">How It Works</div>
+            <div id="sub-how" class="card-p"></div>
+          </div>
+          <div class="card">
+            <div class="card-h">Key Fields &amp; Data</div>
+            <div id="sub-fields" class="card-p"></div>
+          </div>
+          <div class="card">
+            <div class="card-h">Connects To</div>
+            <div id="sub-next" class="card-p"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 2: Dual Contours -->
+    <div id="view-loop" class="hidden">
+      <div class="cards-2">
+        <div class="card">
+          <div class="card-h" style="color:var(--c2); text-transform:uppercase;">Goods Contour (Складской контур)</div>
+          <div class="contour-item"><strong>1. Purchase Order (Заказ):</strong> Frozen Plan qty per supplier + optional Reorder List</div>
+          <div class="contour-item"><strong>2. Goods Receipt (Поступление):</strong> Fact qty + coded loss reasons + Thursday recount</div>
+          <div class="contour-item"><strong>3. Picking (Сборка):</strong> Shortage triggers invoice edit or agreed substitute</div>
+          <div class="contour-item"><strong>4. Delivery (Развозка):</strong> Qty locks at reconciliation; split Return vs. Write-off</div>
+        </div>
+        <div class="card">
+          <div class="card-h" style="color:var(--c1); text-transform:uppercase;">Cash Contour (Финансовый контур)</div>
+          <div class="contour-item"><strong>1. Cash Advance (Под отчёт):</strong> Estimated trip cash handed to driver from cash desk</div>
+          <div class="contour-item"><strong>2. Trip Settlement (Авансовый отчёт):</strong> Paid slips + Category-Tree expenses + change</div>
+          <div class="contour-item"><strong>3. Balance Offset (Взаимозачёт):</strong> Mixed partners net AP/AR without moving cash</div>
+          <div class="contour-item"><strong>4. Payment Status (Оплата):</strong> Unpaid / Partially Paid / Paid tracked separately</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 3: 5-Occupation Roles Matrix -->
+    <div id="view-roles" class="hidden">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Occupation (7 Staff)</th>
+              <th>Main Workflow Scope</th>
+              <th>Price / Cost Visibility</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>CEO / Director (1)</strong></td>
+              <td style="color:var(--muted);">Full access • Covers office tasks • Approves write-offs (списания) &amp; unlocks closed docs</td>
+              <td style="color:var(--c2); font-weight:600;">Full (cost + margin)</td>
+            </tr>
+            <tr>
+              <td><strong>Manager (1)</strong></td>
+              <td style="color:var(--muted);">Supplier orders, pricing review, daily call tasks, invoices • Can cover cash desk</td>
+              <td style="color:var(--c2); font-weight:600;">Full (cost + price)</td>
+            </tr>
+            <tr>
+              <td><strong>Accountant (1)</strong></td>
+              <td style="color:var(--muted);">Cash advances (под отчёт), trip settlement, reconciliation (сверка), offsets • Can cover calls</td>
+              <td style="color:var(--c2); font-weight:600;">Full (cost + price)</td>
+            </tr>
+            <tr>
+              <td><strong>Warehouse (2)</strong></td>
+              <td style="color:var(--muted);">Physical receiving (приёмка), order picking (сборка), shortage reports, Thursday recount</td>
+              <td style="color:var(--warning); font-weight:600;">Qty only (no prices)</td>
+            </tr>
+            <tr>
+              <td><strong>Drivers (2)</strong></td>
+              <td style="color:var(--muted);">Supplier trips, delivery (развозка), breakage/refusal on route sheet (путевой бланк), cash</td>
+              <td style="color:var(--c4); font-weight:600;">Sell price only (no cost)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const stages = [
+      {
+        color: 'var(--c1)',
+        short: 'Stage 1',
+        title: '1. Procurement & Trip (Закупка и рейс)',
+        flow: 'Reorder List → Plan PO → Cash Advance → Pickup → Expenses → Settlement',
+        rules: [
+          { h: 'Plan vs. Fact PO (Заказ)', p: '1 supplier = 1 PO. Desired Plan qty stays frozen for stats.' },
+          { h: 'Close Short & Reorder', p: 'Missing items close short with optional copy to Reorder List.' },
+          { h: 'Cash Advance (Под отчёт)', p: 'Estimated cash handed to driver before supplier trip.' },
+          { h: 'Expense Tree (Расходы)', p: 'Category Tree with per-item Apply-to-Landed-Cost option.' }
+        ],
+        subs: [
+          {
+            name: '1.1 Reorder List (К дозаказу)',
+            brief: 'Unbought & low-stock queue',
+            role: 'Owner: Manager / Office',
+            how: 'Collects low-stock items and missing lines copied from short-closed POs so the Manager can assign them to any supplier on the next trip.',
+            fields: 'Product, Desired Qty, Source PO (optional), Suggested Supplier, Priority Note.',
+            next: 'Converts directly into one or more Supplier Purchase Orders (1 supplier = 1 PO).'
+          },
+          {
+            name: '1.2 Plan PO (Заказ поставщику)',
+            brief: '1 supplier = 1 frozen plan',
+            role: 'Owner: Manager / Office',
+            how: 'Created per supplier (local PMR or Chisinau). Once the driver leaves, Desired Qty & Expected Price are frozen forever for demand and fill-rate analytics.',
+            fields: 'PO #, Supplier, Trip ID, Status (Draft / Sent / Closed Short / Fulfilled), Lines (Item, Plan Qty, Expected Price).',
+            next: 'Feeds Cash Advance estimate & links 1-to-1 with Goods Receipt (Fact).'
+          },
+          {
+            name: '1.3 Cash Advance (Под отчёт)',
+            brief: 'Trip cash issued to driver',
+            role: 'Owner: Accountant / Office → Driver',
+            how: 'Moves estimated cash (e.g. $2,000 for 5 Chisinau POs) from Office Cash Desk to the driver’s personal advance balance (not an expense yet).',
+            fields: 'Advance #, Driver, Trip ID, Issued Amount, Currency, Issued By (audit), Timestamp.',
+            next: 'Stays open on the driver until cleared by Trip Settlement (Авансовый отчёт).'
+          },
+          {
+            name: '1.4 Supplier Pickup (Закупка)',
+            brief: 'On-site buying & partial fill',
+            role: 'Owner: Driver (2)',
+            how: 'Driver visits each supplier on the trip, buys available quantities, pays cash, and collects paper supplier slips. Unavailable items stay unbought.',
+            fields: 'Linked POs, Supplier Paper Slips, Actual Cash Paid per Supplier.',
+            next: 'Goods go to Stage 2 (Receiving); slips & change go to Trip Settlement.'
+          },
+          {
+            name: '1.5 Trip Expenses (Расходы рейса)',
+            brief: 'Category Tree + Landed Cost',
+            role: 'Owner: Driver → Office',
+            how: 'Logs trip costs (fuel, meals, mobile) inside the hierarchical Category Tree. Selected items can be flagged Apply-to-Landed-Cost; others stay pure overhead.',
+            fields: 'Expense Category (tree node), Amount, Apply to Landed Cost (yes/no), Receipt Note.',
+            next: 'Deducted from driver’s Cash Advance during Trip Settlement.'
+          },
+          {
+            name: '1.6 Trip Settlement (Авансовый отчёт)',
+            brief: 'Balance cash to zero',
+            role: 'Owner: Accountant / Office',
+            how: 'Reconciles the trip: Cash Advance = Supplier Purchases + Trip Expenses + Leftover Cash returned to Cash Desk. Closes driver’s open advance to 0.',
+            fields: 'Advance Issued, Total Purchased, Total Expenses, Cash Returned, Variance (if any), Closed By.',
+            next: 'Leftover cash returns to Cash Desk; POs close as Fulfilled or Closed Short.'
+          }
+        ]
+      },
+      {
+        color: 'var(--c2)',
+        short: 'Stage 2',
+        title: '2. Receiving & Stock (Поступление и склад)',
+        flow: 'Goods Receipt → Plan vs Fact → Coded Losses → Stock → Thursday Recount',
+        rules: [
+          { h: 'Fact Receiving (Приёмка)', p: 'Actual delivered qty & price recorded against frozen PO.' },
+          { h: 'Coded Loss Reasons', p: 'Immutable code + editable title in Category Tree.' },
+          { h: 'Category Tree Roll-Up', p: 'Parent categories aggregate all child items in reports.' },
+          { h: 'Thursday Recount (Переучёт)', p: 'Weekly physical count reconciled with coded reasons.' }
+        ],
+        subs: [
+          {
+            name: '2.1 Goods Receipt (Поступление)',
+            brief: 'Actual arrived qty & cost',
+            role: 'Owner: Warehouse (qty) + Office (cost)',
+            how: 'Warehouse counts arrived goods (qty only) and Office records actual supplier unit prices directly against the linked Plan PO.',
+            fields: 'Receipt #, Linked PO, Supplier, Lines (Item, Plan Qty, Fact Qty, Actual Unit Cost).',
+            next: 'Increases Warehouse Stock; any cost increase triggers Stage 3 (Price Review).'
+          },
+          {
+            name: '2.2 Plan vs. Fact Diff (Разница)',
+            brief: 'Automatic variance check',
+            role: 'Owner: System + Office',
+            how: 'Automatically compares Plan Qty vs. Fact Qty and Expected Price vs. Actual Price, computing Supplier Fill Rate % and price drift.',
+            fields: 'Missing Qty, Price Delta, Fill Rate %, Action (Close Short / Copy to Reorder List).',
+            next: 'Feeds supplier reliability reports & optional Reorder List.'
+          },
+          {
+            name: '2.3 Coded Loss Reasons (Причины)',
+            brief: 'Immutable code + editable title',
+            role: 'Owner: Office / CEO',
+            how: 'Predefined write-off reasons (SUPPLIER_SHORT, TRANSIT_BREAKAGE, WAREHOUSE_SHORTAGE, EXPIRED_SPOILED, RECOUNT_ADJUSTMENT) stored in the Category Tree.',
+            fields: 'Immutable Code, Editable Title, Parent Category Node, Active Flag.',
+            next: 'Used across Receiving shortages, Delivery breakage, and Thursday Recount.'
+          },
+          {
+            name: '2.4 Stock Ledger (Остатки)',
+            brief: 'Live warehouse quantities',
+            role: 'Owner: Warehouse (2)',
+            how: 'Tracks real-time physical quantity per product across receipts, sales deliveries, good returns, and write-offs (no negative stock).',
+            fields: 'Product, Category Tree Node, Current Qty, Last Purchase Cost, Last Count Date.',
+            next: 'Checked during Stage 4 (Calls) and Stage 5 (Picking).'
+          },
+          {
+            name: '2.5 Write-Off Doc (Списание)',
+            brief: 'Stock loss to expense tree',
+            role: 'Owner: Office (CEO approves)',
+            how: 'Removes damaged, expired, or missing units from stock and posts their cost value under the chosen Reason Code in the Expense Category Tree.',
+            fields: 'Write-Off #, Reason Code, Lines (Item, Qty, Cost Value), Approved By.',
+            next: 'Rolls up cleanly into CEO Profit & Loss / Loss-by-Reason reports.'
+          },
+          {
+            name: '2.6 Thursday Recount (Переучёт)',
+            brief: 'Weekly physical stock audit',
+            role: 'Owner: Warehouse (2) + Office',
+            how: 'Every Thursday, Warehouse enters counted physical quantities; system shows surplus/shortage vs. Stock Ledger and posts coded adjustments.',
+            fields: 'Count Date, Lines (Item, System Qty, Counted Qty, Diff), Reason Code.',
+            next: 'Keeps physical shelves and system stock aligned every week.'
+          }
+        ]
+      },
+      {
+        color: 'var(--c3)',
+        short: 'Stage 3',
+        title: '3. Pricing & Margin (Цены и наценка)',
+        flow: 'Purchase Cost → Manual / Auto Triggers → Price Review → Base Price',
+        rules: [
+          { h: 'Single Base Price', p: 'One standard selling price per item (no per-client lists).' },
+          { h: 'Discounts & Staff Rule', p: 'Client % discounts; employee at-cost sales exempt.' },
+          { h: 'Manual Review', p: 'Office runs on-demand Price Review anytime.' },
+          { h: 'Automatic Triggers', p: 'Cron schedule + Goods Receipt & Sales Invoice events.' }
+        ],
+        subs: [
+          {
+            name: '3.1 Base Price List (Базовая цена)',
+            brief: '1 selling price per product',
+            role: 'Owner: Manager / CEO',
+            how: 'Maintains one standard selling price per product plus optional Landed Cost reference and margin marker (e.g., 5% prestige vs. 25% staple).',
+            fields: 'Product, Last Purchase Cost, Base Selling Price, Margin %, Target Floor %.',
+            next: 'Default unit price loaded onto every Sales Invoice.'
+          },
+          {
+            name: '3.2 Manual Review (Ручная проверка)',
+            brief: 'On-demand price check',
+            role: 'Owner: Manager / CEO',
+            how: 'Office clicks "Review Prices" anytime (e.g., after a Chisinau trip or market check) to inspect cost changes and update selling prices in bulk.',
+            fields: 'Filter by Category Tree / Supplier / Changed Cost, Old vs New Price, Effective Date.',
+            next: 'Updates Base Price List before next day’s Call Tasks.'
+          },
+          {
+            name: '3.3 Auto Cron Check (По расписанию)',
+            brief: 'Scheduled margin scan',
+            role: 'Owner: System (Background)',
+            how: 'Runs on a schedule to scan all active products whose current selling price (or top client discount) falls below cost or target margin floor.',
+            fields: 'Schedule Rule, Flagged Products Queue, Margin Deficit %, Alert Status.',
+            next: 'Populates the Manager’s Price Review Queue.'
+          },
+          {
+            name: '3.4 Event Triggers (Триггеры)',
+            brief: 'On Receipt & Invoice save',
+            role: 'Owner: System + Office',
+            how: 'Fires automatically when a Goods Receipt raises purchase cost, or when creating/saving a Sales Invoice where net price drops below cost/floor.',
+            fields: 'Trigger Source (Receipt / Invoice), Net Price After Discount, Soft Warning Flag.',
+            next: 'Shows non-blocking warning so Office can adjust or intentionally override.'
+          },
+          {
+            name: '3.5 Client % Discounts (Скидки)',
+            brief: 'Fixed % off invoice total',
+            role: 'Owner: Manager / CEO',
+            how: 'Specific negotiated clients receive a fixed percentage discount applied to their Sales Invoice without maintaining custom price lists.',
+            fields: 'Client ID, Discount %, Reason / Approval Note.',
+            next: 'Applied automatically on Sales Invoice creation & checked by Margin Trigger.'
+          },
+          {
+            name: '3.6 Staff At-Cost (Сотрудникам)',
+            brief: 'Raw purchase price sales',
+            role: 'Owner: Office / CEO',
+            how: 'Explicitly flagged employee purchases sell at raw purchase price (стоимость закупки) and are automatically exempt from low-margin warnings.',
+            fields: 'Employee Flag, Purchase Price Used, Approved By.',
+            next: 'Tracked separately in sales reports so it does not skew commercial margin.'
+          }
+        ]
+      },
+      {
+        color: 'var(--c4)',
+        short: 'Stage 4',
+        title: '4. Call Tasks (Прозвон клиентов)',
+        flow: 'Weekly Schedule → Call Task Entity → 4 Coded Statuses → Invoice / Follow-Up',
+        rules: [
+          { h: 'Weekly Route Cadence', p: 'Mon/Thu Dubasari+City • Tue/Fri Slobozia+City • Sat City.' },
+          { h: 'First-Class Task Entity', p: 'Title, description & links to docs, entities, and tasks.' },
+          { h: '4 Coded Statuses', p: 'ORDERED, CALLBACK, NO_ANSWER, DECLINED.' },
+          { h: 'Missed-Cycle Alert', p: 'Flags active clients skipping 2+ consecutive cycles.' }
+        ],
+        subs: [
+          {
+            name: '4.1 Route Cadence (График)',
+            brief: 'Recurring weekly schedule',
+            role: 'Owner: Manager / Office',
+            how: 'Auto-generates today’s call list from the Client Route Category Tree: Mon/Thu Dubasari + City, Tue/Fri Slobozia + City, Sat City only.',
+            fields: 'Route Category Node, Calling Days, Delivery Day, Assigned Clients.',
+            next: 'Creates daily Call Task items every morning.'
+          },
+          {
+            name: '4.2 Task Entity (Задача)',
+            brief: 'Title, desc & live status',
+            role: 'Owner: Shared Office (3)',
+            how: 'First-class task representing one client interaction so any of the 3 office staff can pick up or cover a shift with zero duplicate calls.',
+            fields: 'Task #, Title, Description, Status Code, Due Date, Handled By (audit).',
+            next: 'Links directly to resulting documents and follow-up tasks.'
+          },
+          {
+            name: '4.3 Entity & Doc Links (Связи)',
+            brief: 'Invoices, POs, Partners, Tasks',
+            role: 'Owner: System + Office',
+            how: 'Stores clickable references between a Task and its Counterparty, Sales Invoice, Purchase Order, or chained follow-up Task.',
+            fields: 'Linked Counterparty, Linked Document Type & ID, Parent/Child Task Link.',
+            next: 'Lets you jump from Task → Invoice or Invoice → original Call Task.'
+          },
+          {
+            name: '4.4 4 Call Statuses (Статусы)',
+            brief: 'Immutable code + editable title',
+            role: 'Owner: Office (3)',
+            how: 'ORDERED (links invoice), CALLBACK (requires follow-up date), NO_ANSWER (stays in retry queue), DECLINED (logs reason, next cycle).',
+            fields: 'Status Code, Editable Title, Callback Date (if CALLBACK), Refusal Reason.',
+            next: 'Drives next-cycle scheduling and conversion statistics (~50% hit rate).'
+          },
+          {
+            name: '4.5 Client Context (Карточка)',
+            brief: 'History & staple items',
+            role: 'Owner: Office (3)',
+            how: 'Shows phone number, typical order frequency, open AR balance, and recurring staple products right inside the Call Task.',
+            fields: 'Phone, Route Node, Last Order Date, Top Recurring Items, Open Balance.',
+            next: 'Speeds up calls and helps substitute staff take orders accurately.'
+          },
+          {
+            name: '4.6 Missed-Cycle Alert (Отток)',
+            brief: '2+ skipped cycles flag',
+            role: 'Owner: System → Manager / CEO',
+            how: 'Automatically highlights active clients who have skipped 2 or more consecutive scheduled cycles without placing an order.',
+            fields: 'Client ID, Consecutive Skips, Last Order Date, Last Refusal Reason.',
+            next: 'Prompts retention follow-up before losing a regular shop.'
+          }
+        ]
+      },
+      {
+        color: 'var(--c5)',
+        short: 'Stage 5',
+        title: '5. Picking & Delivery (Сборка и развозка)',
+        flow: 'Sales Invoice → Picking → Route Delivery → Route Sheet → Recon & Qty Lock',
+        rules: [
+          { h: 'Picking Shortages', p: 'Missing shelf item triggers edit or agreed substitute.' },
+          { h: 'Qty Lock at Recon', p: 'Quantities lock at end-of-day route reconciliation.' },
+          { h: 'Payment Status', p: 'Unpaid / Partially Paid / Paid tracked separately.' },
+          { h: 'Return vs. Write-Off', p: 'Split good returns back to stock vs. damaged write-off.' }
+        ],
+        subs: [
+          {
+            name: '5.1 Sales Invoice (Расходная)',
+            brief: 'Editable until route recon',
+            role: 'Owner: Office (3)',
+            how: 'Created from Call Task. Quantities stay editable through picking and delivery, then lock permanently at end-of-day reconciliation.',
+            fields: 'Invoice #, Client, Route Date, Lines (Item, Qty, Price), Discount %, Qty Locked Flag.',
+            next: 'Sent to Warehouse (qty only) and Driver (with selling prices).'
+          },
+          {
+            name: '5.2 Warehouse Picking (Сборка)',
+            brief: 'Assembly & shortage loop',
+            role: 'Owner: Warehouse (2) + Office',
+            how: 'Warehouse assembles truck loads (no prices shown). If an item is missing on the shelf, Office edits the invoice or agrees a substitute with the client.',
+            fields: 'Picking Status, Missing Item Note, Substitute Item (if approved).',
+            next: 'Loaded truck departs with Driver and printed/digital Route Sheet.'
+          },
+          {
+            name: '5.3 Route Sheet (Путевой бланк)',
+            brief: 'Driver’s daily delivery log',
+            role: 'Owner: Driver (2)',
+            how: 'Lists every shop on the route, expected invoice total, actual cash collected, and any on-site quantity deductions for breakage or refusal.',
+            fields: 'Route Date, Driver, Stops (Shop, Invoice #, Cash Collected, Deductions).',
+            next: 'Handed to Office at end of day for Reconciliation.'
+          },
+          {
+            name: '5.4 Return to Stock (Возврат)',
+            brief: 'Undamaged refused items',
+            role: 'Owner: Driver → Warehouse + Office',
+            how: 'When a client refuses undamaged goods on-site, items physically return to Warehouse and are added back into available Stock Ledger.',
+            fields: 'Linked Invoice, Returned Item & Qty, Confirmed by Warehouse.',
+            next: 'Reduces invoice total cleanly without creating a fake loss.'
+          },
+          {
+            name: '5.5 Transit Breakage (Брак)',
+            brief: 'Damaged items write-off',
+            role: 'Owner: Driver → Office',
+            how: 'When items break in transit, they are deducted from the client’s bill and booked as a coded Write-Off (TRANSIT_BREAKAGE) — not returned to stock.',
+            fields: 'Linked Invoice, Broken Item & Qty, Reason Code (TRANSIT_BREAKAGE).',
+            next: 'Reduces invoice total and records true transit damage for CEO reports.'
+          },
+          {
+            name: '5.6 Payment Status (Оплата)',
+            brief: 'Unpaid / Partial / Paid',
+            role: 'Owner: Accountant / Office',
+            how: 'Tracked separately from quantity lock so cash-on-delivery closes immediately while deferred/partial client payments stay open in Accounts Receivable.',
+            fields: 'Invoice Total, Paid Amount, Balance Due, Status (UNPAID / PARTIAL / PAID).',
+            next: 'Feeds Stage 6 (Cash Desk, Credit Follow-up & Balance Offsets).'
+          }
+        ]
+      },
+      {
+        color: 'var(--c6)',
+        short: 'Stage 6',
+        title: '6. Cash & Partners (Касса и контрагенты)',
+        flow: 'Route Cash In → Reconciliation / Offset → Office Cash Desk → Next Cycle',
+        rules: [
+          { h: '3 Partner Roles', p: 'Suppliers, Clients (in route tree), and Mixed Partners.' },
+          { h: 'Balance Offset (Взаимозачёт)', p: 'Nets mutual AP/AR without moving physical cash.' },
+          { h: 'Shared Office Audit', p: 'Every cash & document action stamped by user.' },
+          { h: 'Closed Cash Loop', p: 'Reconciled cash refills office desk for buying trips.' }
+        ],
+        subs: [
+          {
+            name: '6.1 Counterparties (Контрагенты)',
+            brief: 'Supplier / Client / Mixed',
+            role: 'Owner: Office (3)',
+            how: 'Single directory for all partners with role flags (Supplier, Client, Mixed), route Category Tree node, contact details, and default % discount.',
+            fields: 'Name, Role Flags, Route Tree Node, Phones, Discount %, AR & AP Balances.',
+            next: 'Referenced across POs, Invoices, Call Tasks, and Offsets.'
+          },
+          {
+            name: '6.2 Route Recon (Сверка рейса)',
+            brief: 'Match cash to route sheet',
+            role: 'Owner: Accountant / Office',
+            how: 'Applies final Return vs. Breakage deductions from the Route Sheet, locks invoice quantities, and verifies net cash handed in matches totals.',
+            fields: 'Route Sheet #, Total Expected, Total Deductions, Cash Received, Reconciled By.',
+            next: 'Deposits net cash into Office Cash Desk & updates Payment Statuses.'
+          },
+          {
+            name: '6.3 Cash Desk (Касса офиса)',
+            brief: 'Central cash ledger',
+            role: 'Owner: Accountant / Office',
+            how: 'Single office cash ledger recording every cash-in (route collections, advance change) and cash-out (buying advances, overhead expenses). Never negative.',
+            fields: 'Opening Balance, Cash In, Cash Out, Closing Balance, Handled By (audit).',
+            next: 'Funds Stage 1 (Cash Advances for upcoming purchasing trips).'
+          },
+          {
+            name: '6.4 Balance Offset (Взаимозачёт)',
+            brief: 'Net mixed partner AP & AR',
+            role: 'Owner: Accountant / CEO',
+            how: 'For Mixed Partners (Client-Suppliers), cancels equal amounts of Supplier AP and Client AR with one non-cash document so only the net difference is paid.',
+            fields: 'Offset #, Mixed Partner, Linked Invoices & POs, Offset Amount, Approved By.',
+            next: 'Updates both Payment Status (AR) and Supplier Payable (AP) immediately.'
+          },
+          {
+            name: '6.5 Receivables & Payables',
+            brief: 'Open AR & AP tracking',
+            role: 'Owner: Accountant / CEO',
+            how: 'Tracks unpaid/partial client invoices (AR / Дебиторка) and any unpaid supplier balances (AP / Кредиторка) separately from stock quantities.',
+            fields: 'Partner, Open Invoices/Bills, Aging Days, Total Due.',
+            next: 'Visible on Client Context Card during Stage 4 (Call Tasks).'
+          },
+          {
+            name: '6.6 CEO Oversight (Отчёты)',
+            brief: 'Exceptions & Category Tree P&L',
+            role: 'Owner: CEO / Director',
+            how: 'Rolls up revenue, margins, overhead expenses, and coded inventory losses via the Category Tree, plus an audit log of overrides and unlocked docs.',
+            fields: 'Category Tree Filters, Margin Report, Loss by Reason Code, Audit Trail.',
+            next: 'Closes the management feedback loop back into buying and pricing.'
+          }
+        ]
+      }
+    ];
+
+    let currentStage = 0;
+
+    function toggleTheme() {
+      const isLight = document.documentElement.classList.toggle('light');
+      document.getElementById('theme-btn').textContent = isLight ? 'Switch to Dark Theme' : 'Switch to Light Theme';
+    }
+
+    function clickL1(idx) {
+      if (currentStage === idx) {
+        openStage(idx);
+      } else {
+        pickStage(idx);
+      }
+    }
+
+    function pickStage(idx) {
+      currentStage = idx;
+      const s = stages[idx];
+      document.getElementById('stage-title').textContent = s.title;
+      document.getElementById('stage-flow').textContent = s.flow;
+      document.getElementById('stage-cards').innerHTML = s.rules.map(r => `
+        <div class="card">
+          <div class="card-h">${r.h}</div>
+          <div class="card-p">${r.p}</div>
+        </div>
+      `).join('');
+
+      for (let i = 0; i < 6; i++) {
+        const btn = document.getElementById('b-' + i);
+        const conn = document.getElementById('c-' + i);
+        if (i === idx) {
+          btn.style.borderColor = stages[i].color;
+          btn.style.borderWidth = '2px';
+          conn.setAttribute('stroke-width', '2.6');
+          conn.setAttribute('stroke-opacity', '0.95');
+        } else {
+          btn.style.borderColor = 'var(--border)';
+          btn.style.borderWidth = '1px';
+          conn.setAttribute('stroke-width', '1.8');
+          conn.setAttribute('stroke-opacity', '0.35');
+        }
+      }
+    }
+
+    function openStage(idx) {
+      currentStage = idx;
+      const s = stages[idx];
+
+      document.getElementById('bar-l1').classList.add('hidden');
+      document.getElementById('bar-l2').classList.remove('hidden');
+      document.getElementById('view-map').classList.add('hidden');
+      document.getElementById('view-loop').classList.add('hidden');
+      document.getElementById('view-roles').classList.add('hidden');
+      document.getElementById('view-l2').classList.remove('hidden');
+
+      document.getElementById('l2-crumb').textContent = s.title;
+      document.getElementById('l2-hub').style.borderColor = s.color;
+      document.getElementById('l2-hub-tag').textContent = s.short + ' Mind Map';
+      document.getElementById('l2-hub-tag').style.color = s.color;
+      document.getElementById('l2-hub-title').textContent = s.title.replace(/^\d+\.\s*/, '');
+
+      document.getElementById('l2-pills').innerHTML = stages.map((_, i) => `
+        <button onclick="openStage(${i})" class="pill-btn ${i === idx ? 'active' : ''}">${i + 1}</button>
+      `).join('');
+
+      document.getElementById('l2-left').innerHTML = s.subs.slice(0, 3).map((sub, i) => `
+        <button onclick="pickSub(${i})" id="sb-${i}" class="node-btn">
+          <div class="node-title">${sub.name}</div>
+          <div class="node-sub">${sub.brief}</div>
+        </button>
+      `).join('');
+
+      document.getElementById('l2-right').innerHTML = s.subs.slice(3, 6).map((sub, i) => `
+        <button onclick="pickSub(${i + 3})" id="sb-${i + 3}" class="node-btn">
+          <div class="node-title">${sub.name}</div>
+          <div class="node-sub">${sub.brief}</div>
+        </button>
+      `).join('');
+
+      for (let i = 0; i < 6; i++) {
+        document.getElementById('s-' + i).setAttribute('stroke', s.color);
+      }
+
+      pickSub(0);
+    }
+
+    function pickSub(subIdx) {
+      const s = stages[currentStage];
+      const sub = s.subs[subIdx];
+
+      document.getElementById('sub-title').textContent = sub.name;
+      document.getElementById('sub-role').textContent = sub.role;
+      document.getElementById('sub-how').textContent = sub.how;
+      document.getElementById('sub-fields').textContent = sub.fields;
+      document.getElementById('sub-next').textContent = sub.next;
+
+      for (let i = 0; i < 6; i++) {
+        const btn = document.getElementById('sb-' + i);
+        const conn = document.getElementById('s-' + i);
+        if (i === subIdx) {
+          btn.style.borderColor = s.color;
+          btn.style.borderWidth = '2px';
+          conn.setAttribute('stroke-width', '2.6');
+          conn.setAttribute('stroke-opacity', '0.95');
+        } else {
+          btn.style.borderColor = 'var(--border)';
+          btn.style.borderWidth = '1px';
+          conn.setAttribute('stroke-width', '1.8');
+          conn.setAttribute('stroke-opacity', '0.35');
+        }
+      }
+    }
+
+    function exitStage() {
+      document.getElementById('bar-l2').classList.add('hidden');
+      document.getElementById('view-l2').classList.add('hidden');
+      document.getElementById('bar-l1').classList.remove('hidden');
+      setView('map');
+    }
+
+    function setView(v) {
+      ['map', 'loop', 'roles'].forEach(k => {
+        document.getElementById('view-' + k).classList.toggle('hidden', k !== v);
+        document.getElementById('tab-' + k).classList.toggle('active', k === v);
+      });
+      const hints = {
+        map: 'Click a stage to preview, or click Expand Mind Map → to zoom in',
+        loop: 'Goods (Склад) and Cash (Касса) rotate in parallel',
+        roles: '5 occupations (7 staff) with price/cost visibility boundaries'
+      };
+      document.getElementById('view-hint').textContent = hints[v];
+    }
+
+    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+      toggleTheme();
+    }
+    pickStage(0);
+  </script>
+</body>
+</html>

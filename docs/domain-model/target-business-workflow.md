@@ -3,6 +3,7 @@
 > **Scope:** Pure business workflow for the redesigned wholesale distribution system (AI, OCR, scanners, and external tooling intentionally excluded).
 > **Source Discovery Doc:** [Domain Discovery: Core Business Contours & Edge Cases](https://docs.google.com/document/d/1x8CQ_ZssT7Lwyd8HaBjf-H4yIh3UaV5h/edit)
 > **Terminology Reference:** [glossary.md](./glossary.md)
+> **Interactive Mind Map (Standalone HTML):** [business-workflow-mindmap.html](./business-workflow-mindmap.html)
 > **Last Updated:** 2026-11-25
 
 ---

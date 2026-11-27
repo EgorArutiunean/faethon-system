@@ -38,7 +38,9 @@ def list_warehouse_tasks(
 ):
     return [
         serialize_task(task)
-        for task in list_tasks(db, user, status=status, document_id=document_id, skip=skip, limit=limit)
+        for task in list_tasks(
+            db, user, status=status, document_id=document_id, skip=skip, limit=limit
+        )
     ]
 
 

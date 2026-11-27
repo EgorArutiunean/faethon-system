@@ -48,12 +48,16 @@ def page_payments(
     normalized_search = search.strip() if search else ""
     if normalized_search:
         pattern = f"%{normalized_search}%"
-        filters.append(or_(
-            cast(Payment.id, String).ilike(pattern),
-            Payment.partner.has(Partner.name.ilike(pattern)),
-            Payment.document.has(Document.number.ilike(pattern)),
-            Payment.allocations.any(PaymentAllocation.document.has(Document.number.ilike(pattern))),
-        ))
+        filters.append(
+            or_(
+                cast(Payment.id, String).ilike(pattern),
+                Payment.partner.has(Partner.name.ilike(pattern)),
+                Payment.document.has(Document.number.ilike(pattern)),
+                Payment.allocations.any(
+                    PaymentAllocation.document.has(Document.number.ilike(pattern))
+                ),
+            )
+        )
     if status:
         filters.append(Payment.status == status)
     if date_from:
@@ -117,7 +121,9 @@ def document_payment_summary(document_id: int, db: Session = Depends(get_db)):
     )
     paid_amount = Decimal(allocated or 0).quantize(Decimal("0.01"))
     payable = document.status == Document.STATUS_POSTED and payment_type is not None
-    outstanding = max(document.total_amount - paid_amount, Decimal("0.00")) if payable else Decimal("0.00")
+    outstanding = (
+        max(document.total_amount - paid_amount, Decimal("0.00")) if payable else Decimal("0.00")
+    )
     linked_filter = _document_payment_filter(document_id)
     count = db.scalar(select(func.count(Payment.id)).where(linked_filter)) or 0
     linked = db.scalars(
@@ -147,7 +153,11 @@ def document_payment_summary(document_id: int, db: Session = Depends(get_db)):
                 status=payment.status,
                 amount=payment.amount.quantize(Decimal("0.01")),
                 allocated_amount_for_document=sum(
-                    (allocation.amount for allocation in payment.allocations if allocation.document_id == document_id),
+                    (
+                        allocation.amount
+                        for allocation in payment.allocations
+                        if allocation.document_id == document_id
+                    ),
                     Decimal("0.00"),
                 ).quantize(Decimal("0.01")),
             )

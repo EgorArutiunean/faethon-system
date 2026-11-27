@@ -84,9 +84,12 @@ def make_source(db: Session, status: str = "draft", document_type: str = "incomi
     )
     for item, quantity, price in [(product, "2", "10"), (other, "1.5", "1.23")]:
         documents_service.add_document_line(
-            db, source.id,
+            db,
+            source.id,
             DocumentLineCreate(
-                product_id=item.id, quantity=Decimal(quantity), price=Decimal(price),
+                product_id=item.id,
+                quantity=Decimal(quantity),
+                price=Decimal(price),
                 foreign_price=Decimal(price) if document_type == "incoming" else None,
             ),
         )
@@ -101,15 +104,31 @@ def make_source(db: Session, status: str = "draft", document_type: str = "incomi
 def test_copy_is_independent_draft_without_accounting_effects(db: Session, source_status: str):
     source = make_source(db, source_status)
     source_snapshot = documents_service._document_snapshot(source)
-    db.add(Payment(
-        partner_id=source.partner_id, document_id=source.id, payment_date=date(2025, 1, 2),
-        payment_type="supplier_payment", amount=Decimal("1"), status="draft",
-    ))
+    db.add(
+        Payment(
+            partner_id=source.partner_id,
+            document_id=source.id,
+            payment_date=date(2025, 1, 2),
+            payment_type="supplier_payment",
+            amount=Decimal("1"),
+            status="draft",
+        )
+    )
     db.commit()
-    effects = {model: count(db, model) for model in [
-        StockBalance, StockMovement, WarehouseTask, DocumentRevision, Payment, PaymentAllocation,
-    ]}
-    copy = document_copy_service.copy_document(db, source.id, DocumentCopy(document_date=date(2026, 10, 23)))
+    effects = {
+        model: count(db, model)
+        for model in [
+            StockBalance,
+            StockMovement,
+            WarehouseTask,
+            DocumentRevision,
+            Payment,
+            PaymentAllocation,
+        ]
+    }
+    copy = document_copy_service.copy_document(
+        db, source.id, DocumentCopy(document_date=date(2026, 10, 23))
+    )
 
     assert copy.id != source.id
     assert copy.number != source.number
@@ -128,11 +147,15 @@ def test_copy_is_independent_draft_without_accounting_effects(db: Session, sourc
     assert [line.product_id for line in copy.lines] == [line.product_id for line in source.lines]
     assert [line.quantity for line in copy.lines] == [line.quantity for line in source.lines]
     assert [line.price for line in copy.lines] == [line.price for line in source.lines]
-    assert [line.foreign_price for line in copy.lines] == [line.foreign_price for line in source.lines]
+    assert [line.foreign_price for line in copy.lines] == [
+        line.foreign_price for line in source.lines
+    ]
     assert not copy.revisions
     assert {model: count(db, model) for model in effects} == effects
     assert documents_service._document_snapshot(source) == source_snapshot
-    audit = db.scalar(select(AuditLog).where(AuditLog.entity_id == str(copy.id), AuditLog.action == "copy"))
+    audit = db.scalar(
+        select(AuditLog).where(AuditLog.entity_id == str(copy.id), AuditLog.action == "copy")
+    )
     assert audit.details == f"source_document_id={source.id}"
 
 
@@ -172,7 +195,9 @@ def test_inactive_product_rejects_entire_copy_without_consuming_number(db: Sessi
     assert db.get(DocumentNumberSequence, source.document_type).last_value == sequence
 
 
-def test_failure_after_inserting_all_lines_rolls_back_document_lines_and_number(db: Session, monkeypatch):
+def test_failure_after_inserting_all_lines_rolls_back_document_lines_and_number(
+    db: Session, monkeypatch
+):
     source = make_source(db)
     before = {model: count(db, model) for model in [Document, DocumentLine, AuditLog]}
     sequence = db.get(DocumentNumberSequence, source.document_type).last_value
@@ -191,24 +216,39 @@ def test_failure_after_inserting_all_lines_rolls_back_document_lines_and_number(
 def test_api_requires_each_copy_permission(db: Session, client: TestClient, missing: str):
     source = make_source(db)
     required = {"documents.read", "documents.create", "documents.update"}
-    permissions = list(db.scalars(select(Permission).where(Permission.code.in_(required - {missing}))))
+    permissions = list(
+        db.scalars(select(Permission).where(Permission.code.in_(required - {missing})))
+    )
     role = Role(name=f"copy-without-{missing}", permissions=permissions)
-    user = User(username=f"copy-{missing}@example.com", hashed_password=hash_password("test-password"), is_active=True, roles=[role])
+    user = User(
+        username=f"copy-{missing}@example.com",
+        hashed_password=hash_password("test-password"),
+        is_active=True,
+        roles=[role],
+    )
     db.add(user)
     db.commit()
     token = create_access_token(str(user.id))
-    response = client.post(f"/api/v1/documents/{source.id}/copy", headers={"Authorization": f"Bearer {token}"}, json={})
+    response = client.post(
+        f"/api/v1/documents/{source.id}/copy", headers={"Authorization": f"Bearer {token}"}, json={}
+    )
     assert response.status_code == 403
     assert count(db, Document) == 1
 
 
-def test_api_returns_complete_copy_and_rejects_injected_accounting_fields(db: Session, client: TestClient):
+def test_api_returns_complete_copy_and_rejects_injected_accounting_fields(
+    db: Session, client: TestClient
+):
     source = make_source(db, "posted")
     manager = db.scalar(select(User).where(User.username == "manager@example.com"))
     headers = {"Authorization": f"Bearer {create_access_token(str(manager.id))}"}
-    rejected = client.post(f"/api/v1/documents/{source.id}/copy", headers=headers, json={"status": "posted"})
+    rejected = client.post(
+        f"/api/v1/documents/{source.id}/copy", headers=headers, json={"status": "posted"}
+    )
     assert rejected.status_code == 422
-    response = client.post(f"/api/v1/documents/{source.id}/copy", headers=headers, json={"document_date": "2026-10-23"})
+    response = client.post(
+        f"/api/v1/documents/{source.id}/copy", headers=headers, json={"document_date": "2026-10-23"}
+    )
     assert response.status_code == 201
     copied = response.json()
     assert copied["status"] == "draft"

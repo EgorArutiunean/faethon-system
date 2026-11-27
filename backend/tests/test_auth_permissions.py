@@ -425,7 +425,11 @@ def test_document_page_supports_partner_search_filters_sort_and_total(
 def test_partner_page_and_scoped_balances_are_bounded(client: TestClient, db: Session) -> None:
     partners = [
         Partner(
-            name="Alpha Customer", code="ALPHA", phone="111", tax_id="TIN-12345", partner_type=Partner.TYPE_CUSTOMER
+            name="Alpha Customer",
+            code="ALPHA",
+            phone="111",
+            tax_id="TIN-12345",
+            partner_type=Partner.TYPE_CUSTOMER,
         ),
         Partner(name="Beta Customer", code="BETA", phone="222", partner_type=Partner.TYPE_CUSTOMER),
         Partner(
@@ -481,16 +485,44 @@ def test_payment_page_searches_and_filters_all_records(client: TestClient, db: S
     partner = Partner(name="Remote Customer", code="REMOTE", partner_type=Partner.TYPE_CUSTOMER)
     db.add(partner)
     db.flush()
-    db.add_all([
-        Payment(partner_id=partner.id, payment_date=date(2026, 1, 1), payment_type=Payment.TYPE_CUSTOMER_PAYMENT, status=Payment.STATUS_DRAFT, amount=Decimal("11"), method="cash"),
-        Payment(partner_id=partner.id, payment_date=date(2026, 1, 2), payment_type=Payment.TYPE_CUSTOMER_PAYMENT, status=Payment.STATUS_POSTED, amount=Decimal("22"), method="cash"),
-        Payment(partner_id=partner.id, payment_date=date(2026, 1, 3), payment_type=Payment.TYPE_SUPPLIER_PAYMENT, status=Payment.STATUS_DRAFT, amount=Decimal("33"), method="cash"),
-    ])
+    db.add_all(
+        [
+            Payment(
+                partner_id=partner.id,
+                payment_date=date(2026, 1, 1),
+                payment_type=Payment.TYPE_CUSTOMER_PAYMENT,
+                status=Payment.STATUS_DRAFT,
+                amount=Decimal("11"),
+                method="cash",
+            ),
+            Payment(
+                partner_id=partner.id,
+                payment_date=date(2026, 1, 2),
+                payment_type=Payment.TYPE_CUSTOMER_PAYMENT,
+                status=Payment.STATUS_POSTED,
+                amount=Decimal("22"),
+                method="cash",
+            ),
+            Payment(
+                partner_id=partner.id,
+                payment_date=date(2026, 1, 3),
+                payment_type=Payment.TYPE_SUPPLIER_PAYMENT,
+                status=Payment.STATUS_DRAFT,
+                amount=Decimal("33"),
+                method="cash",
+            ),
+        ]
+    )
     db.commit()
 
     response = client.get(
         "/api/v1/payments/page",
-        params={"search": "Remote", "status": "draft", "payment_type": "customer_payment", "limit": 1},
+        params={
+            "search": "Remote",
+            "status": "draft",
+            "payment_type": "customer_payment",
+            "limit": 1,
+        },
         headers=auth_header(client),
     )
     assert response.status_code == 200

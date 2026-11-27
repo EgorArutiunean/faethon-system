@@ -66,7 +66,9 @@ def copy_document(db: Session, source_id: int, payload: DocumentCopy) -> Documen
         db.commit()
     except IntegrityError as exc:
         db.rollback()
-        raise HTTPException(status_code=409, detail="Could not create a unique document copy") from exc
+        raise HTTPException(
+            status_code=409, detail="Could not create a unique document copy"
+        ) from exc
     except Exception:
         db.rollback()
         raise

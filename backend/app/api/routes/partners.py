@@ -32,7 +32,13 @@ def list_partners(
     stmt = select(Partner)
     if search:
         pattern = f"%{search.strip()}%"
-        stmt = stmt.where(or_(Partner.name.ilike(pattern), Partner.code.ilike(pattern), Partner.tax_id.ilike(pattern)))
+        stmt = stmt.where(
+            or_(
+                Partner.name.ilike(pattern),
+                Partner.code.ilike(pattern),
+                Partner.tax_id.ilike(pattern),
+            )
+        )
     if partner_type:
         stmt = stmt.where(Partner.partner_type == partner_type)
     return list(db.scalars(stmt.offset(skip).limit(limit)).all())

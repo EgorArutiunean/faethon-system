@@ -50,9 +50,13 @@ def isolated_payment_sessions():
             db.add(partner)
             db.commit()
             payment = payments_service.create_payment(
-                db, PaymentCreate(
-                    partner_id=partner.id, payment_date=date(2026, 10, 23),
-                    payment_type="customer_payment", amount=Decimal("100"), method="cash",
+                db,
+                PaymentCreate(
+                    partner_id=partner.id,
+                    payment_date=date(2026, 10, 23),
+                    payment_type="customer_payment",
+                    amount=Decimal("100"),
+                    method="cash",
                 ),
             )
             payment_id = payment.id
@@ -71,7 +75,9 @@ def run_operation(factory, payment_id, operation):
             if operation == "post":
                 payments_service.post_payment(db, payment_id)
             elif operation == "update":
-                payments_service.update_payment(db, payment_id, PaymentUpdate(amount=Decimal("200")))
+                payments_service.update_payment(
+                    db, payment_id, PaymentUpdate(amount=Decimal("200"))
+                )
             else:
                 payments_service.delete_draft_payment(db, payment_id)
             return 200

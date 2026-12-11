@@ -1,0 +1,1659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Wholesale Business Loop — Continuous Closed-Loop Workflow</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --card: #171b24;
+      --card-alt: #131720;
+      --card-hover: #1e2431;
+      --border: #2a3142;
+      --fg: #e6eaf2;
+      --muted: #9aa4b8;
+      --primary: #4f8cff;
+      --primary-fg: #ffffff;
+      --cash: #4f8cff;
+      --goods: #22c55e;
+      --warning: #f59e0b;
+      --purple: #a855f7;
+      --pink: #ec4899;
+      --cyan: #06b6d4;
+    }
+    html.light {
+      --bg: #f6f8fb;
+      --card: #ffffff;
+      --card-alt: #f0f4fa;
+      --card-hover: #eef2f8;
+      --border: #dce2ec;
+      --fg: #111827;
+      --muted: #5b667a;
+      --primary: #2563eb;
+      --primary-fg: #ffffff;
+      --cash: #2563eb;
+      --goods: #16a34a;
+      --warning: #d97706;
+      --purple: #9333ea;
+      --pink: #db2777;
+      --cyan: #0891b2;
+    }
+    @keyframes flowClock {
+      to { stroke-dashoffset: -20; }
+    }
+    .rail-anim {
+      stroke-dasharray: 6 4;
+      animation: flowClock 0.95s linear infinite;
+    }
+    .chord-line {
+      stroke-dasharray: 4 4;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px 16px 40px;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    button { font: inherit; cursor: pointer; color: inherit; }
+
+    /* Header & Sticky Lens Bar */
+    .header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; margin-bottom: 12px;
+    }
+    .header h1 { margin: 0; font-size: 18px; font-weight: 700; }
+    .header p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .lens-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 8px 10px; margin-bottom: 12px;
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    }
+    .lens-group { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+    .lens-label { font-size: 12px; font-weight: 600; color: var(--muted); margin-right: 2px; }
+    .chip-btn {
+      padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--card-alt); color: var(--muted); border: 1px solid var(--border);
+      transition: all 0.15s ease; white-space: nowrap;
+    }
+    .chip-btn:hover { color: var(--fg); border-color: var(--primary); }
+    .chip-btn.active { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+    .chip-btn.active-goods { background: var(--goods); color: #ffffff; border-color: var(--goods); }
+    .chip-btn.active-cash { background: var(--cash); color: #ffffff; border-color: var(--cash); }
+    .role-banner {
+      display: none; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 7px 12px; margin-bottom: 12px; border-radius: 8px;
+      background: var(--card); border: 1px solid var(--primary); font-size: 12px;
+    }
+    .role-banner.show { display: flex; flex-wrap: wrap; }
+
+    /* Stadium Loop Arena (3x3 Grid: 8 Perimeter Stations + Center Hollow Workbench) */
+    .stadium-arena {
+      position: relative;
+      width: 100%;
+      margin-bottom: 14px;
+      padding: 10px;
+    }
+    .loop-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .mobile-rail-svg { display: none; }
+    .stadium-grid {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: 210px minmax(0, 1fr) 210px;
+      grid-template-rows: auto minmax(188px, auto) auto;
+      gap: 18px 20px;
+      align-items: stretch;
+    }
+
+    /* Perimeter Station Cards */
+    .station-card {
+      position: relative;
+      display: flex; flex-direction: column; justify-content: space-between;
+      text-align: left; padding: 10px 12px; border-radius: 12px;
+      background: var(--card); border: 1.5px solid var(--border);
+      transition: transform 0.14s ease, border-color 0.14s ease, opacity 0.18s ease, background 0.14s ease;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.10);
+    }
+    .station-card:hover { background: var(--card-hover); border-color: var(--primary); }
+    .station-card.active {
+      border-width: 2px;
+      box-shadow: 0 0 0 3px rgba(79, 140, 255, 0.16);
+    }
+    .station-card.dimmed { opacity: 0.28; }
+    .st-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 3px; }
+    .st-seq {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 12px; font-weight: 700;
+    }
+    .contour-dots { display: inline-flex; gap: 4px; align-items: center; }
+    .c-dot { width: 8px; height: 8px; border-radius: 999px; display: inline-block; }
+    .st-title { font-size: 13px; font-weight: 700; line-height: 1.25; }
+    .st-ru { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.25; }
+    .st-meta {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 4px; margin-top: 6px; padding-top: 5px; border-top: 1px dashed var(--border);
+      font-size: 12px; color: var(--muted);
+    }
+
+    /* Center Hollow Workbench */
+    .oval-workbench {
+      grid-column: 2;
+      grid-row: 2;
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: 14px 16px; border-radius: 16px;
+      background: var(--card-alt); border: 1.5px dashed var(--border);
+    }
+    .wb-head {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; margin-bottom: 10px;
+    }
+    .wb-title { font-size: 14px; font-weight: 700; }
+    .wb-sub { font-size: 12px; color: var(--muted); }
+    .wb-steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .step-pill {
+      text-align: left; padding: 8px 10px; border-radius: 9px;
+      background: var(--card); border: 1.5px solid var(--border);
+      transition: all 0.14s ease;
+    }
+    .step-pill:hover { background: var(--card-hover); border-color: var(--primary); }
+    .step-pill.active { border-color: var(--primary); border-width: 2px; }
+    .step-pill.dimmed, .opt-pill.dimmed { opacity: 0.3; }
+    .sp-num { font-size: 12px; font-weight: 700; color: var(--primary); }
+    .sp-name { font-size: 12px; font-weight: 600; margin-top: 2px; line-height: 1.25; }
+    .sp-ru { font-size: 12px; color: var(--muted); margin-top: 1px; line-height: 1.2; }
+
+    .wb-opts-wrap {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      padding-top: 8px; border-top: 1px solid var(--border);
+    }
+    .wb-opts-label { font-size: 12px; font-weight: 600; color: var(--warning); margin-right: 4px; }
+    .opt-pill {
+      padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      background: var(--card); border: 1px dashed var(--warning); color: var(--fg);
+      transition: all 0.14s ease;
+    }
+    .opt-pill:hover { background: var(--card-hover); }
+    .opt-pill.active { border-style: solid; border-width: 2px; border-color: var(--warning); }
+
+    /* Legend Strip inside Loop */
+    .loop-legend {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 0 6px 8px; font-size: 12px; color: var(--muted);
+    }
+    .legend-items { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+    .leg-line { display: inline-block; width: 18px; height: 0; vertical-align: middle; margin-right: 5px; }
+
+    /* Docked Bilingual Rule Inspector */
+    .inspector {
+      padding: 14px; border-radius: 12px;
+      background: var(--card); border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .insp-head {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; margin-bottom: 10px;
+    }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 6px;
+      font-size: 12px; font-weight: 700; margin-right: 6px;
+    }
+    .insp-grid {
+      display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 10px;
+    }
+    .info-card {
+      padding: 10px 12px; border-radius: 9px;
+      background: var(--card-alt); border: 1px solid var(--border);
+    }
+    .info-h { font-size: 12px; font-weight: 700; margin-bottom: 4px; }
+    .info-p { font-size: 12px; color: var(--muted); line-height: 1.45; }
+    .link-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .focus-chip {
+      padding: 4px 9px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      background: var(--card); border: 1px solid var(--border); color: var(--fg);
+    }
+    .focus-chip:hover { border-color: var(--primary); color: var(--primary); }
+
+    /* Separate Non-Loop Day-1 Cutover Feeder (Opening Balances G26) */
+    .cutover-wrap {
+      display: flex; flex-direction: column; align-items: center;
+      margin-bottom: 10px;
+    }
+    .cutover-card {
+      width: 100%;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 11px 15px; border-radius: 13px;
+      border: 1.5px dashed var(--cyan); background: var(--card);
+      text-align: left; transition: transform .12s, border-color .15s, background .15s, opacity .15s;
+    }
+    .cutover-card:hover { background: var(--card-hover); transform: translateY(-1px); }
+    .cutover-card.active {
+      border-style: solid; border-color: var(--cyan);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--cyan) 28%, transparent);
+      background: var(--card-hover);
+    }
+    .cutover-card.dimmed { opacity: .28; }
+    .cutover-left { display: flex; flex-direction: column; gap: 2px; }
+    .cutover-kicker {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em;
+      color: var(--cyan);
+    }
+    .cutover-title { font-size: 14px; font-weight: 700; color: var(--fg); }
+    .cutover-ru { font-size: 11.5px; color: var(--muted); }
+    .cutover-cats { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .cutover-pill {
+      padding: 3px 8px; border-radius: 7px; font-size: 11px; font-weight: 600;
+      border: 1px dashed var(--border); background: var(--card-alt); color: var(--fg);
+    }
+    .cutover-connector {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+      gap: 12px; padding: 4px 10px 2px;
+      font-size: 11px; color: var(--muted);
+    }
+    .cutover-arrow {
+      color: var(--cyan); font-weight: 700;
+    }
+
+    /* Collapsible Same-Page Reference Drawer (Expenses, G7 Losses & 7-Staff Matrix) */
+    .ref-drawer {
+      border-radius: 12px; border: 1px solid var(--border);
+      background: var(--card); overflow: hidden;
+    }
+    .drawer-toggle {
+      width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 11px 14px; background: var(--card); border: none;
+      text-align: left; font-size: 13px; font-weight: 700;
+    }
+    .drawer-toggle:hover { background: var(--card-hover); }
+    .drawer-body { padding: 12px 14px 16px; border-top: 1px solid var(--border); }
+    .drawer-body.hidden { display: none; }
+    .table-wrap { overflow-x: auto; border-radius: 9px; border: 1px solid var(--border); margin-top: 10px; }
+    .glossary-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; margin-bottom: 8px;
+    }
+    .glossary-input {
+      flex: 1; min-width: 220px; max-width: 420px;
+      padding: 6px 11px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--card-alt); color: var(--fg);
+      font: inherit; font-size: 12px;
+    }
+    .glossary-input:focus { outline: none; border-color: var(--primary); }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th { font-weight: 600; color: var(--muted); background: var(--card-alt); }
+    tr:last-child td { border-bottom: none; }
+
+    /* Narrow / Side-Pane Closed Vertical Racetrack (Preserves Return-to-Cash Loop!) */
+    @media (max-width: 860px) {
+      .loop-svg { display: none; }
+      .stadium-arena { padding: 4px 0 4px 36px; }
+      .mobile-rail-svg {
+        display: block; position: absolute; left: 0; top: 14px; bottom: 14px;
+        width: 34px; height: calc(100% - 28px); pointer-events: none; z-index: 1;
+      }
+      .stadium-grid {
+        display: flex; flex-direction: column; gap: 10px;
+      }
+      .oval-workbench { order: 99; margin-top: 4px; }
+      .insp-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <h1>Wholesale Business Loop — Continuous Closed-Loop Workflow</h1>
+        <p>Click any station around the loop to expand its steps in the center • Filter live by Contour or Staff Role</p>
+      </div>
+      <div class="lens-group">
+        <button class="chip-btn" onclick="openRefDrawer('expenses', 0)">Expenses &amp; G7 Guide ↓</button>
+        <button class="chip-btn" onclick="openRefDrawer('roles')">7-Staff Matrix ↓</button>
+        <button class="chip-btn" onclick="openRefDrawer('glossary')">Glossary (EN ↔ RU) ↓</button>
+        <button class="chip-btn" id="theme-btn" onclick="toggleTheme()">Light Theme</button>
+      </div>
+    </div>
+
+    <!-- Live Contour & Role Lenses (Overlays on the Loop, Zero Page Switches) -->
+    <div class="lens-bar">
+      <div class="lens-group">
+        <span class="lens-label">Contour:</span>
+        <button id="c-all" class="chip-btn active" onclick="setContour('all')">Both Contours</button>
+        <button id="c-goods" class="chip-btn" onclick="setContour('goods')">Goods (Складской)</button>
+        <button id="c-cash" class="chip-btn" onclick="setContour('cash')">Cash • USD Base (Финансовый)</button>
+      </div>
+      <div class="lens-group">
+        <span class="lens-label">Role Lens:</span>
+        <button id="r-all" class="chip-btn active" onclick="setRole('all')">All 7 Staff</button>
+        <button id="r-ceo" class="chip-btn" onclick="setRole('ceo')">CEO (1)</button>
+        <button id="r-manager" class="chip-btn" onclick="setRole('manager')">Manager (1)</button>
+        <button id="r-accountant" class="chip-btn" onclick="setRole('accountant')">Accountant (1)</button>
+        <button id="r-warehouse" class="chip-btn" onclick="setRole('warehouse')">Warehouse (2)</button>
+        <button id="r-drivers" class="chip-btn" onclick="setRole('drivers')">Drivers (2)</button>
+      </div>
+    </div>
+
+    <div id="role-banner" class="role-banner">
+      <span id="role-banner-text"></span>
+      <button class="chip-btn" onclick="setRole('all')">Reset Role Filter</button>
+    </div>
+
+    <div class="loop-legend">
+      <div class="legend-items">
+        <span><span class="leg-line" style="border-top:2.5px dashed var(--cash);"></span>Clockwise Cash Rail (USD / PRB / MDL)</span>
+        <span><span class="leg-line" style="border-top:2.5px dashed var(--goods);"></span>Clockwise Goods Rail (Stock / Batches / kg)</span>
+        <span><span class="leg-line" style="border-top:1.5px dashed var(--warning);"></span>Feedback / Bypass Chord</span>
+      </div>
+      <span>Clockwise Closed Loop: Reconciled Cash refills Office Cash Desk ↻</span>
+    </div>
+
+    <!-- SEPARATE NON-LOOP DAY-1 CUTOVER FEEDER (G26: ВВОД ОСТАТКОВ) -->
+    <div class="cutover-wrap">
+      <button id="st-cutover" class="cutover-card" onclick="selectStation('cutover')"></button>
+      <div class="cutover-connector">
+        <span class="cutover-arrow">↓ Day-1 Feeder into Closed Loop (Non-Loop • Zero P&amp;L Impact):</span>
+        <span>Cash Pockets → <strong>1. Office Cash Desk</strong></span>
+        <span>•</span>
+        <span>Opening Batches → <strong>3. Arrival &amp; 4. Shelf Stock</strong></span>
+        <span>•</span>
+        <span>Opening AR/AP → <strong>8. Reconcile &amp; FIFO Debt</strong></span>
+      </div>
+    </div>
+
+    <!-- CLOSED STADIUM LOOP ARENA -->
+    <div class="stadium-arena" id="arena">
+      <svg id="loop-svg" class="loop-svg"></svg>
+      <!-- Narrow Side-Pane Persistent Return-to-Cash Loop Rail -->
+      <svg class="mobile-rail-svg" viewBox="0 0 34 600" preserveAspectRatio="none">
+        <defs>
+          <marker id="m-arr-cash" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+            <path d="M0,0 L6,3 L0,6 Z" fill="var(--cash)" />
+          </marker>
+          <marker id="m-arr-goods" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+            <path d="M0,0 L6,3 L0,6 Z" fill="var(--goods)" />
+          </marker>
+        </defs>
+        <path d="M 30 24 L 10 24 L 10 576 L 30 576" fill="none" stroke="var(--cash)" stroke-width="2.2" class="rail-anim" marker-start="url(#m-arr-cash)" />
+        <line x1="24" y1="36" x2="24" y2="564" stroke="var(--goods)" stroke-width="2" class="rail-anim" marker-end="url(#m-arr-goods)" />
+      </svg>
+
+      <div class="stadium-grid" id="stadium-grid">
+        <!-- Row 1: Top Straight (Left -> Right: 0 -> 1 -> 2) -->
+        <button id="st-0" class="station-card" style="grid-column:1; grid-row:1;" onclick="selectStation(0)"></button>
+        <button id="st-1" class="station-card" style="grid-column:2; grid-row:1;" onclick="selectStation(1)"></button>
+        <button id="st-2" class="station-card" style="grid-column:3; grid-row:1;" onclick="selectStation(2)"></button>
+
+        <!-- Row 2 Left: Station 7 (Closing upward into Station 0!) -->
+        <button id="st-7" class="station-card" style="grid-column:1; grid-row:2;" onclick="selectStation(7)"></button>
+
+        <!-- Row 2 Center: In-Place Hollow Workbench -->
+        <div class="oval-workbench" id="oval-workbench">
+          <div>
+            <div class="wb-head">
+              <div>
+                <div id="wb-title" class="wb-title"></div>
+                <div id="wb-sub" class="wb-sub"></div>
+              </div>
+              <span id="wb-doc" class="badge" style="border:1px solid var(--primary); color:var(--primary); margin:0;"></span>
+            </div>
+            <div id="wb-steps" class="wb-steps"></div>
+          </div>
+          <div id="wb-opts" class="wb-opts-wrap"></div>
+        </div>
+
+        <!-- Row 2 Right: Station 3 (Flowing downward from Station 2 to Station 4) -->
+        <button id="st-3" class="station-card" style="grid-column:3; grid-row:2;" onclick="selectStation(3)"></button>
+
+        <!-- Row 3: Bottom Straight (Right -> Left clockwise: 4 -> 5 -> 6) -->
+        <button id="st-6" class="station-card" style="grid-column:1; grid-row:3;" onclick="selectStation(6)"></button>
+        <button id="st-5" class="station-card" style="grid-column:2; grid-row:3;" onclick="selectStation(5)"></button>
+        <button id="st-4" class="station-card" style="grid-column:3; grid-row:3;" onclick="selectStation(4)"></button>
+      </div>
+    </div>
+
+    <!-- DOCKED BILINGUAL RULE INSPECTOR -->
+    <div class="inspector" id="rule-inspector">
+      <div class="insp-head">
+        <div>
+          <span id="in-badge" class="badge"></span>
+          <span id="in-title" style="font-size:14px; font-weight:700;"></span>
+        </div>
+        <span id="in-owner" style="font-size:12px; color:var(--muted);"></span>
+      </div>
+      <div class="insp-grid">
+        <div class="info-card">
+          <div class="info-h" style="color:var(--primary);">Rule (Правило — EN / RU)</div>
+          <div id="in-how" class="info-p"></div>
+        </div>
+        <div class="info-card">
+          <div class="info-h">Key Fields &amp; Document State</div>
+          <div id="in-fields" class="info-p"></div>
+        </div>
+        <div class="info-card">
+          <div class="info-h">Loop Connections &amp; Reference Guides</div>
+          <div id="in-next" class="info-p"></div>
+          <div id="in-links" class="link-chips"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SAME-PAGE COLLAPSIBLE REFERENCE DRAWER -->
+    <div class="ref-drawer" id="reference-drawer">
+      <button class="drawer-toggle" onclick="toggleDrawer()">
+        <span id="drawer-heading">▸ Reference Guides: Default Expense Category Tree, G7 Loss Codes, 7-Staff Matrix &amp; EN↔RU Glossary</span>
+        <span style="font-size:12px; color:var(--primary);" id="drawer-cta">Expand</span>
+      </button>
+      <div id="drawer-body" class="drawer-body hidden">
+        <div class="lens-bar" style="margin-bottom:10px;">
+          <div class="lens-group">
+            <button id="dtab-expenses" class="chip-btn active" onclick="setDrawerTab('expenses')">Expenses &amp; G7 Loss Guide (23 Codes)</button>
+            <button id="dtab-roles" class="chip-btn" onclick="setDrawerTab('roles')">7-Staff Roles &amp; Price Visibility</button>
+            <button id="dtab-glossary" class="chip-btn" onclick="setDrawerTab('glossary')">Glossary EN ↔ RU (38 Terms)</button>
+          </div>
+          <div id="exp-folder-btns" class="lens-group"></div>
+        </div>
+
+        <div id="dview-expenses">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Item (English / Russian)</th>
+                  <th>Immutable Code</th>
+                  <th>Cost Behavior</th>
+                  <th>New-Staff Guide: When Should I Pick This?</th>
+                </tr>
+              </thead>
+              <tbody id="exp-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="dview-roles" class="hidden">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Occupation (7 Staff)</th><th>Operational Scope Across the Loop</th><th>Price &amp; Cost Visibility</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><strong>CEO / Director (1)</strong></td><td>Full loop access • Covers daily office tasks • Approves write-offs &amp; unlocks closed docs</td><td style="color:var(--goods); font-weight:700;">Full (Raw cost, Landed cost, margin)</td></tr>
+                <tr><td><strong>Manager (1)</strong></td><td>PO worksheets (G21), ±3% pricing review (G6), daily client calls (G8), line/header discounts (G22) • Covers cash</td><td style="color:var(--goods); font-weight:700;">Full (cost + inline order margin)</td></tr>
+                <tr><td><strong>Accountant (1)</strong></td><td>Multi-currency advances (G9), trip settlements (G11/G13), route recon (G24), 1-client FIFO debt (G25), offsets (G5)</td><td style="color:var(--goods); font-weight:700;">Full (cost + selling price)</td></tr>
+                <tr><td><strong>Warehouse (2)</strong></td><td>Optional arrival count (G14), 1-copy order picking &amp; shortage/довоз notes (G24), selective Mon/Thu recount (G18, 0 liability)</td><td style="color:var(--warning); font-weight:700;">Quantities &amp; weights (kg) ONLY (zero prices)</td></tr>
+                <tr><td><strong>Drivers (2)</strong></td><td>Supplier pickup trips, single-rate USD→MDL swap, 1-copy client delivery, Route Sheet cash &amp; 5 PRB parking payouts (G24)</td><td style="color:var(--purple); font-weight:700;">Selling price &amp; invoice total ONLY (no cost)</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="dview-glossary" class="hidden">
+          <div class="glossary-bar">
+            <input id="glossary-search" class="glossary-input" type="search" placeholder="Search English, Russian / 1C, or meaning..." oninput="renderGlossary()" />
+            <span id="glossary-count" style="font-size:11.5px; color:var(--muted);"></span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Term Used in Workflow</th>
+                  <th>Russian / 1C Equivalent</th>
+                  <th>Official Western / ERP Term</th>
+                  <th>Meaning in This Business</th>
+                </tr>
+              </thead>
+              <tbody id="glossary-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const ROLE_INFO = {
+      all: '',
+      ceo: 'CEO / Director (1): Full visibility (Raw Cost, Landed Cost, USD Margin) • Approves G7 write-offs, Mon/Thu recounts & balance offsets.',
+      manager: 'Manager (1): Full cost + live inline margin visibility • Primary owner of PO Worksheets, ±3% Pricing, Cyclical Calls & Line/Header Discounts.',
+      accountant: 'Accountant (1): Full cost + multi-currency cash visibility • Primary owner of Cash Advances, Trip Settlements, Route Recon & 1-Client FIFO Debt.',
+      warehouse: 'Warehouse (2): Strict Price Mask — sees Quantities, Pack Multipliers & Weights (kg) ONLY (zero purchase costs or selling prices; zero payroll liability).',
+      drivers: 'Drivers (2): Partial Price Mask — sees Client Selling Prices & Route Sheet Totals ONLY (zero purchase costs or company margins).'
+    };
+
+    const CUTOVER_STATION = {
+      id: 'cutover',
+      idx: -1,
+      color: 'var(--cyan)',
+      title: 'Day-1 Cutover: Opening Balances',
+      ru: 'Ввод начальных остатков при переходе (не входит в цикл)',
+      doc: 'Opening Balance Docs (G26)',
+      contours: ['goods', 'cash'],
+      roles: ['ceo', 'manager', 'accountant', 'warehouse'],
+      tag: 'Start Feeder ↓',
+      steps: [
+        {
+          id: 'ob1', num: '①', name: 'Shelf Stock (SHELF_STOCK)', ru: 'Остатки товара на складе',
+          contours: ['goods'], roles: ['ceo', 'manager', 'accountant', 'warehouse'],
+          owner: 'Office (Qty + Cost) • Warehouse (Counts only, zero prices)',
+          how: 'Category = SHELF_STOCK. Enter physical shelf Qty (using Box + Piece helper, G16) and Opening Unit Cost (in PRB or USD, converted at Commercial Rate G9). Creates an initial Opening Batch so FIFO (G17) and Stage 3 margins work immediately from Day 1 (G26).',
+          howRu: 'Категория SHELF_STOCK. Вводятся фактические остатки на полках (упаковки + штуки, G16) и начальная себестоимость (в ПМР или USD по курсу G9). Создаётся стартовая партия ФИФО (G17), чтобы маржа работала с первого дня (G26).',
+          fields: 'Doc Category = SHELF_STOCK, Cutover Date, Product, Qty (Base/Pack), Opening Unit Cost (PRB/USD → USD Batch).',
+          next: 'Seeds live shelf quantities and initial USD FIFO batches into Stations 3, 4 & 5.',
+          links: [{ label: 'Seeds: Arrival & PO Batches →', station: 2 }, { label: 'Seeds: Shelf Stock →', station: 3 }, { label: 'Seeds: Pricing Margin →', station: 4 }]
+        },
+        {
+          id: 'ob2', num: '②', name: 'Cash Desk (CASH_DESK)', ru: 'Остатки кассы и подотчёт',
+          contours: ['cash'], roles: ['ceo', 'accountant', 'manager'],
+          owner: 'Accountant / CEO (Full Cash Visibility)',
+          how: 'Category = CASH_DESK. Enter starting physical cash separately for each currency pocket (USD, PRB, MDL, G9), plus any cash currently held by a driver as an open Cash Advance (Под отчёт) on cutover morning (G26).',
+          howRu: 'Категория CASH_DESK. Вводятся стартовые наличные раздельно по каждому валютному карману кассы (USD, ПМР, MDL, G9), а также открытые суммы под отчётом у водителей на утро запуска (G26).',
+          fields: 'Doc Category = CASH_DESK, Cutover Date, USD Pocket, PRB Pocket, MDL Pocket, Open Driver Advances.',
+          next: 'Seeds Office Cash Desk pockets so outgoing trips and cash operations start with true balances.',
+          links: [{ label: 'Seeds: Office Cash Desk →', station: 0 }]
+        },
+        {
+          id: 'ob3', num: '③', name: 'Partner Debts (PARTNER_DEBTS)', ru: 'Начальные долги контрагентов',
+          contours: ['cash'], roles: ['ceo', 'accountant', 'manager'],
+          owner: 'Accountant / Manager / CEO',
+          how: 'Category = PARTNER_DEBTS. Enter separate Client Receivables (AR, from the paper Debtors’ Notebook) and Supplier Payables (AP, e.g. Unicum credit) as a simple lump sum per partner (optional extra dated rows if splitting an old balance). Auto-queued oldest-first for G25 FIFO payments (G26).',
+          howRu: 'Категория PARTNER_DEBTS. Вводятся раздельно долги клиентов (AR из тетрадки должников) и долги поставщикам (AP) одной общей суммой на партнёра (при желании несколькими строками с датами). Автоматически встают первыми в очередь ФИФО-оплат G25 (G26).',
+          fields: 'Doc Category = PARTNER_DEBTS, Cutover Date, Partner, Side (Client AR / Supplier AP), Amount, Optional Oldest Date/Note.',
+          next: 'Seeds Partners Directory & oldest-first FIFO debt queue in Station 8.',
+          links: [{ label: 'Seeds: Partners Directory →', station: 0 }, { label: 'Seeds: Reconcile & FIFO Debt →', station: 7 }]
+        }
+      ],
+      options: [
+        {
+          id: 'ob-opt-modular', label: 'Modular Multi-Doc Cutover (By Category / Aisle)',
+          contours: ['goods', 'cash'], roles: ['ceo', 'manager', 'accountant'],
+          owner: 'Shared Office (3)',
+          how: 'Office can post multiple Opening Balance documents in chunks (e.g. Cash Desk first, then Partner Debts, then Shelf Stock by group/aisle or next-day missed items) without blocking morning deliveries, and filter/sort them by Category (G26).',
+          howRu: 'Офис может проводить ввод остатков несколькими отдельными документами по частям (сначала касса, потом долги, затем склад по группам или найденные на следующий день позиции), не останавливая утренние отгрузки, с сортировкой по типу (G26).',
+          fields: 'Multiple Docs Allowed, Sort/Filter by Category (SHELF_STOCK | CASH_DESK | PARTNER_DEBTS).',
+          next: 'Keeps Day-1 migration calm and zero-downtime.',
+          links: [{ label: 'Shelf Stock & Recount →', station: 3 }]
+        },
+        {
+          id: 'ob-opt-equity', label: 'CEO-Only Unlock & Neutral Opening Equity (Zero P&L)',
+          contours: ['goods', 'cash'], roles: ['ceo', 'accountant'],
+          owner: 'CEO / Director (Unlock) • System (Opening Equity)',
+          how: 'Every Opening Balance document posts against neutral Opening Equity (Начальный капитал) — never creating fake revenue, purchases, or expenses in P&L. Documents lock on post; only CEO/Director can unlock/edit (audit-logged; stock cannot drop below units already sold, G26).',
+          howRu: 'Все документы ввода остатков корреспондируют с нейтральным счётом «Начальный капитал» — никакой искажённой выручки или расхода в P&L. После проведения документ блокируется; разблокировка только у директора с записью в аудит (G26).',
+          fields: 'Offset Account = Opening Equity, Locked on Post, CEO Unlock Only, Sold-Qty Guard.',
+          next: 'Keeps CEO P&L reports 100% accurate from Day 1.',
+          links: [{ label: 'CEO Category-Tree P&L →', station: 0 }]
+        }
+      ]
+    };
+
+    const LOOP_STATIONS = [
+      {
+        idx: 0,
+        color: 'var(--cash)',
+        title: 'Office Cash Desk & Rates',
+        ru: 'Касса офиса, курс 16.70 и партнёры',
+        doc: 'Cash Desk & Directory (G5/G9)',
+        contours: ['cash'],
+        roles: ['ceo', 'accountant', 'manager'],
+        tag: 'Funds Trips ↻',
+        steps: [
+          {
+            id: 'c1', num: '①', name: 'Multi-Currency Desk', ru: 'Касса USD / ПМР / MDL',
+            contours: ['cash'], roles: ['ceo', 'accountant', 'manager'],
+            owner: 'Accountant / Office (Full Cash Visibility)',
+            how: 'Central office cash desk holds three separate physical currency pockets (USD, PRB, MDL) that can never go negative. Reconciled route cash refills this desk and funds outgoing buying trips (G9).',
+            howRu: 'Центральная касса офиса ведёт три отдельных физических кармана (USD, рубль ПМР, лей MDL) без ухода в минус. Выручка с маршрутов пополняет кассу и финансирует новые закупки (G9).',
+            fields: 'Currency Pockets (USD / PRB / MDL), Opening Balance, Cash-In / Cash-Out, Handled By (Audit).',
+            next: 'Funds Cash Advances in PO & Buying Trip.',
+            links: [{ label: 'Next: PO & Buying Trip →', station: 1 }]
+          },
+          {
+            id: 'c2', num: '②', name: 'Commercial Rate 16.70', ru: 'Коммерческий курс G9',
+            contours: ['cash'], roles: ['ceo', 'accountant', 'manager'],
+            owner: 'Manager / Accountant',
+            how: 'Retires the obsolete hardcoded 16.25 Sheriff rate: maintains one editable Commercial USD/PRB dealer rate (e.g. 16.70) and USD/MDL rate. Dealer swaps record exact Amount Out ↔ Amount In and auto-post any spread to Currency Exchange Spread (G9).',
+            howRu: 'Убирает устаревший зашитый курс 16,25: действует один редактируемый коммерческий курс валютчиков USD/ПМР (16,70) и курс MDL. Разница обмена автоматически уходит на спред обмена (G9).',
+            fields: 'Editable Commercial USD/PRB & USD/MDL Rates, Amount Sold, Amount Bought, Auto Spread (USD).',
+            next: 'Evaluates live USD replacement margin in Pricing & Margin.',
+            links: [{ label: ' Pricing & ±3% Margin', station: 4 }, { label: 'Expense Folder 5 (Spread)', expFolder: 4 }]
+          },
+          {
+            id: 'c3', num: '③', name: 'Partners Directory', ru: 'Контрагенты и заметки',
+            contours: ['cash', 'goods'], roles: ['ceo', 'manager', 'accountant'],
+            owner: 'Shared Office (3)',
+            how: 'Single directory for Suppliers, Clients, and Mixed Partners storing Route Direction, phones, Client Discount Note for substitute staff (G22), and separate open AR / AP balances (G5).',
+            howRu: 'Единый справочник поставщиков, клиентов и смешанных партнёров: направление развозки, телефоны, подсказка о скидке клиента (G22) и раздельное сальдо AR / AP (G5).',
+            fields: 'Partner Name, Roles (Supplier / Client / Mixed), Route Node, Client Discount Note, Open AR & AP.',
+            next: 'Feeds PO Worksheets, Client Calls, and FIFO Debt Allocations.',
+            links: [{ label: 'Client Calls & Orders', station: 5 }, { label: 'Reconcile & FIFO Debt', station: 7 }]
+          },
+          {
+            id: 'c4', num: '④', name: 'CEO Category-Tree P&L', ru: 'Отчёты P&L в USD и аудит',
+            contours: ['cash'], roles: ['ceo', 'accountant'],
+            owner: 'CEO / Director',
+            how: 'Rolls up realized commercial margin (in functional Base USD against FIFO PO batches), parent→child Expense Category Tree totals, coded G7 losses/samples, and full shared-office user audit logs (G4/G13/G17).',
+            howRu: 'Сводный P&L руководителя в базовом USD: реальная маржа по партиям ФИФО, дерево расходов, списания/пробы G7 и журнал действий сотрудников (G4/G13/G17).',
+            fields: 'Commercial Net Revenue (USD), FIFO Landed COGS, Category Tree OPEX, Loss Breakdown, User Stamp.',
+            next: 'Guides purchasing and pricing adjustments on the next loop cycle.',
+            links: [{ label: 'Browse Expense & G7 Tree ↓', expFolder: 0 }]
+          }
+        ],
+        options: [
+          {
+            id: 'c-opt-offset', label: 'Mixed-Partner Offset (Взаимозачёт G5)',
+            contours: ['cash'], roles: ['ceo', 'accountant'],
+            owner: 'Accountant / CEO',
+            how: 'Nets mutual Supplier AP and Client AR balances for mixed counterparties with one non-cash Balance Offset document so only the net difference moves in cash (G5).',
+            howRu: 'Погашает встречные долги со смешанным партнёром (клиент-поставщик) одним документом взаимозачёта без гоняния наличных в обе стороны (G5).',
+            fields: 'Offset #, Mixed Partner, Linked AP POs & AR Invoices, Netted USD/PRB Amount.',
+            next: 'Updates open AP and AR immediately.',
+            links: [{ label: 'Reconcile & FIFO Debt', station: 7 }]
+          },
+          {
+            id: 'c-opt-draw', label: 'Owner Draw / Asset Buy (NON_OPERATING)',
+            contours: ['cash'], roles: ['ceo', 'accountant'],
+            owner: 'CEO / Director',
+            how: 'Owner profit withdrawals and major vehicle/equipment buys use Cost Behavior = NON_OPERATING so cash deducts cleanly without artificially lowering trade Operating Profit (G4/G13).',
+            howRu: 'Вывод дивидендов собственником и покупка авто/оборудования идут со статусом NON_OPERATING — деньги списываются из кассы, не занижая торговую операционную прибыль (G4/G13).',
+            fields: 'Code = OWNER_WITHDRAWAL | MAJOR_ASSET_PURCHASE, Amount, Pocket.',
+            next: 'Tracked below Operating Profit in CEO P&L.',
+            links: [{ label: 'Expense Folder 6 (Owner) ↓', expFolder: 5 }]
+          }
+        ]
+      },
+      {
+        idx: 1,
+        color: 'var(--primary)',
+        title: 'PO & Buying Trip',
+        ru: 'Заявка по остаткам и рейс',
+        doc: '2 Evolving Docs: Trip + PO (G10/G11/G21)',
+        contours: ['goods', 'cash'],
+        roles: ['ceo', 'manager', 'accountant', 'drivers'],
+        tag: '1 Supplier = 1 PO',
+        steps: [
+          {
+            id: 'b1', num: '①', name: 'PO Worksheet (0-Stock On)', ru: 'Рабочий стол заявки G21',
+            contours: ['goods'], roles: ['ceo', 'manager'],
+            owner: 'Manager / Office',
+            how: 'Strictly 1 supplier = 1 PO (local PMR in PRB, Chisinau in MDL) bundled into a Purchasing Trip. Filter catalog by linked Supplier or Group with Include Zero-Stock on by default: see Live Stock + Last Cost, type Plan Qty (Pack+Piece helper; 0 = omitted), and auto-total cash needed — retiring Excel exports & pocket calculators (G21).',
+            howRu: 'Строго 1 заявка = 1 поставщик (ПМР в рублях, Кишинёв в леях) внутри «Закупочного рейса». Фильтр по поставщику с галочкой «Включая нулевые остатки»: виден остаток и цена, ввод План-кол-ва (0 = пропуск) и авто-сумма заявки без Excel и калькулятора (G21).',
+            fields: 'Trip #, Supplier Filter (0-Stock On), Live Shelf Stock, Plan Qty (Pack+Piece), Auto Est. Cash/Credit.',
+            next: 'Freezes Plan Qty on dispatch & auto-reminds pending Supplier Returns/Claims (G14/G15).',
+            links: [{ label: '← Office Cash Desk', station: 0 }, { label: 'Arrival & PO Batches →', station: 2 }]
+          },
+          {
+            id: 'b2', num: '②', name: 'Driver Cash Advance', ru: 'Выдача под отчёт (сч. 71)',
+            contours: ['cash'], roles: ['ceo', 'accountant', 'manager', 'drivers'],
+            owner: 'Accountant / Manager → Driver',
+            how: 'Issues physical cash (e.g. $1,800 USD + 3,500 PRB) from Office Cash Desk into the driver’s multi-currency advance wallet (never prematurely marking supplier bills "paid" before the trip settles, G10/G11).',
+            howRu: 'Выдача наличных из кассы офиса (напр. $1 800 + 3 500 руб. ПМР) в мультивалютный подотчёт водителя (без преждевременной отметки оплаты поставщику до возвращения из рейса, G10/G11).',
+            fields: 'Advance #, Driver, Linked Trip #, Pocket Amounts (USD / PRB / MDL), Base USD Value.',
+            next: 'Driver departs for local PMR or Chisinau supplier pickup.',
+            links: [{ label: '← Deducts Office Cash Desk', station: 0 }]
+          },
+          {
+            id: 'b3', num: '③', name: 'Pickup & Partial Pay', ru: 'Закупка и оплата (AP) G11',
+            contours: ['goods', 'cash'], roles: ['drivers', 'manager', 'accountant', 'ceo'],
+            owner: 'Driver → Office (Same PO Evolves)',
+            how: 'Same PO unlocks Fact & Payment fields (zero extra child docs, S1): add unplanned spot items with Plan = 0, Fact > 0, and record Paid on Trip vs. Bill Total — any unpaid balance stays open in Supplier AP (G11).',
+            howRu: 'Тот же документ заказа открывает факт и оплату (без плождения документов, S1): спотовые покупки идут с План = 0, Факт > 0; неоплаченный остаток по накладной повисает в кредиторке AP (G11).',
+            fields: 'Same PO #: Frozen Plan, Fact Qty, Bill Total (PRB/MDL), Paid on Trip, Open Supplier AP.',
+            next: 'Physical goods move to Arrival & PO Batches.',
+            links: [{ label: 'Next: Arrival & PO Batches →', station: 2 }]
+          },
+          {
+            id: 'b4', num: '④', name: 'Lump-Sum Customs & Expenses', ru: 'Таможня и расходы G13',
+            contours: ['cash'], roles: ['drivers', 'accountant', 'manager', 'ceo'],
+            owner: 'Driver → Accountant / Office',
+            how: 'Retires the flat +12% "растаможка" workaround: records Trip Gasoline and lump-sum Border Customs (e.g. 3,500 PRB) + ~200 PRB Phytosanitary stamps as LANDED_COST (standalone Customs Document planned later), while $20 Driver Lunches & 250 MDL/mo SIM post to OPERATING_EXPENSE (G13).',
+            howRu: 'Убирает условные «+12% растаможки»: бензин закупки и общая сумма таможни (3 500 руб.) + ~200 руб. штамп фитосанитарки идут в LANDED_COST (отдельный документ таможни добавим позже), а суточные $20 и связь 250 лей/мес — в OPERATING_EXPENSE (G13).',
+            fields: 'Expense Tree Item, Lump-Sum Customs / Phytosanitary, Paid Currency, Cost Behavior.',
+            next: 'LANDED_COST items allocate proportionally by USD value into PO Batches.',
+            links: [{ label: 'Open Expense Folder 1 (Trips) ↓', expFolder: 0 }]
+          },
+          {
+            id: 'b5', num: '⑤', name: 'Trip Settlement', ru: 'Авансовый отчёт рейса G11',
+            contours: ['cash'], roles: ['accountant', 'manager', 'ceo', 'drivers'],
+            owner: 'Accountant / Office',
+            how: 'Closes the same Purchasing Trip document: reconciles USD, PRB, and MDL pockets against supplier slips + trip expenses. Leftover change returns to Cash Desk; driver out-of-pocket overspend (перерасход) reimburses right in the Trip footer (G11).',
+            howRu: 'Закрывает тот же документ «Закупочный рейс»: сверяет карманы USD, ПМР и MDL с накладными и чеками. Сдача возвращается в кассу, а перерасход своих денег водителя возмещается прямо в подвале рейса (G11).',
+            fields: 'Per-Pocket Summary, Change Returned to Desk OR Owed to Driver (Reimburse / Carry), Closed By.',
+            next: 'Settles driver wallet back with Office Cash Desk & finalizes Batch Landed Cost.',
+            links: [{ label: '← Return/Reimburse Cash Desk', station: 0 }, { label: 'Finalizes PO Batches →', station: 2 }]
+          }
+        ],
+        options: [
+          {
+            id: 'b-opt-fx', label: 'Single-Rate USD → MDL Trip Swap (G9)',
+            contours: ['cash'], roles: ['drivers', 'accountant', 'manager'],
+            owner: 'Driver → Office',
+            how: 'Matches real Chisinau practice: driver reports one consolidated trip exchange rate or total MDL sum at trip end (e.g. $1,800 @ 18.23 MDL) without forcing per-booth ticket splits (G9).',
+            howRu: 'Соответствует практике рейсов в Кишинёв: водитель сдаёт один общий курс обмена за рейс (напр. $1 800 по 18,23 лея) без дробления по обменникам (G9).',
+            fields: 'USD Out ($1,800), Reported Rate (18.23) or Total MDL In, Auto Spread.',
+            next: 'Funds MDL supplier payments inside the Trip wallet.',
+            links: [{ label: 'Office Cash Desk & Rates', station: 0 }]
+          },
+          {
+            id: 'b-opt-credit', label: 'Credit / AP Trade — Skip Advance (G10)',
+            contours: ['cash', 'goods'], roles: ['manager', 'accountant'],
+            owner: 'Manager / Office',
+            how: 'When a local supplier (e.g. Unicum water) delivers/sells on deferred credit (в долг), Step ② Cash Advance is skipped cleanly and the bill opens in Supplier AP (G10/G11).',
+            howRu: 'Если поставщик (напр. вода «Уникум») отпускает товар в долг, выдача наличных под отчёт пропускается, а сумма сразу фиксируется в кредиторке поставщика AP (G10/G11).',
+            fields: 'Payment Terms = Deferred AP, Open Payable Balance.',
+            next: 'Settled later from Office Cash Desk or Balance Offset.',
+            links: [{ label: 'Office Cash Desk', station: 0 }]
+          },
+          {
+            id: 'b-opt-deliv', label: 'Direct Supplier Delivery Bypass (G10)',
+            contours: ['goods', 'cash'], roles: ['manager', 'warehouse', 'accountant'],
+            owner: 'Rare Bypass Branch',
+            how: 'When a vendor delivers goods on their own truck straight to our warehouse, no Purchasing Trip or Driver Advance is needed — jumps straight to Arrival Receipt & AP/Cash (G10).',
+            howRu: 'Редкий случай: если поставщик привозит товар своим транспортом на наш склад, рейс и подотчёт не создаются — заказ сразу переходит к приходу (G10).',
+            fields: 'Fulfillment Mode = Supplier Delivery, PO #.',
+            next: 'Jumps directly to Arrival & PO Batches.',
+            links: [{ label: 'Jump: Arrival & PO Batches →', station: 2 }]
+          },
+          {
+            id: 'b-opt-reorder', label: 'Reorder List Pull / Push (К дозаказу G3)',
+            contours: ['goods'], roles: ['manager'],
+            owner: 'Manager',
+            how: 'Short-closed PO lines (Fact < Plan) stay frozen for vendor fill-rate stats and copy in 1 click to the Reorder List to pull into the next PO Worksheet (G3).',
+            howRu: 'Недопоставленные позиции (Факт < План) остаются замороженными для статистики и в 1 клик копируются в «Список к дозаказу» на следующий рейс (G3).',
+            fields: 'Missing SKU, Short Qty, Source PO #.',
+            next: 'Feeds next PO Worksheet.',
+            links: [{ label: 'Arrival Gaps (G15)', station: 2 }]
+          }
+        ]
+      },
+      {
+        idx: 2,
+        color: 'var(--goods)',
+        title: 'Arrival & PO Batches',
+        ru: 'Приход по накладной и партии',
+        doc: 'Same PO Receipt + FIFO Batch (G14/G17/G19)',
+        contours: ['goods', 'cash'],
+        roles: ['ceo', 'manager', 'accountant', 'warehouse'],
+        tag: 'Fast Slip or Whse Count',
+        steps: [
+          {
+            id: 'r1', num: '①', name: 'Fast Slip or Whse Count', ru: 'По накладной / Склад G14',
+            contours: ['goods'], roles: ['manager', 'accountant', 'warehouse', 'ceo'],
+            owner: 'Office (Fast Slip Default) + Warehouse (Optional Count, Zero Sums)',
+            how: 'Never blocks tight stock when Warehouse unloads without counting: Office confirms Fact Qty straight from the supplier’s paper invoice into Available Stock by default, OR Warehouse verifies physical count (seeing Plan Qty + Pack helper, zero money sums, G12/G14/G16).',
+            howRu: 'Не блокирует продажу, когда кладовщик разгрузил машину без пересчёта: офис сразу проводит «Факт» по бумажной накладной поставщика ЛИБО склад подтверждает количество (видя План и упаковки, без цен, G12/G14/G16).',
+            fields: 'Same PO #, Receipt Mode (Supplier Slip | Warehouse Count), Frozen Plan, Intact Fact Qty.',
+            next: 'Puts intact units on shelf immediately at provisional Raw Cost.',
+            links: [{ label: '← PO & Buying Trip', station: 1 }, { label: 'Next: Shelf Stock & Recount ↓', station: 3 }]
+          },
+          {
+            id: 'r2', num: '②', name: '2-Catalog Vendor Match', ru: 'Внешний ↔ Внутренний G19',
+            contours: ['goods'], roles: ['manager', 'accountant', 'ceo'],
+            owner: 'Manager / Office',
+            how: 'Maps Flat External Supplier Catalog names (e.g. Romanian Moldovan invoice lines) N → 1 to our clean Russian Inner Catalog (remembered forever) and enables 1-click Supplier filtering without typing English "BUNETA" hacks into Russian SKU titles (G19).',
+            howRu: 'Привязывает названия из плоского каталога поставщика (румынские строки из Кишинёва) N → 1 к чистым русским карточкам товаров и даёт фильтр по поставщику без приписок «BUNETA» в названиях (G19).',
+            fields: 'Supplier + Outer Vendor Name → Matched Inner Russian SKU (N→1).',
+            next: 'Powers clean Russian client invoices and 1-click Supplier PO Worksheets.',
+            links: [{ label: '← PO Worksheet Filter (G21)', station: 1 }]
+          },
+          {
+            id: 'r3', num: '③', name: 'Raw Cost & Landed Batch', ru: 'Чистая цена и ТЗР G17',
+            contours: ['goods', 'cash'], roles: ['ceo', 'manager', 'accountant'],
+            owner: 'Office Only (Hidden from Warehouse & Drivers)',
+            how: 'Raw Purchase Cost activates immediately upon receipt so operational pricing never waits on driver settlement. Once Trip Settlement closes, LANDED_COST items (trip fuel, lump-sum customs & phytosanitary) layer onto the PO Batch proportionally by USD value (G17/P5).',
+            howRu: 'Чистая цена закупки доступна сразу при приходе (не тормозя установку цен), а после закрытия рейса расходы LANDED_COST (бензин, таможня, фитосанитарка) пропорционально ложатся на партию прихода в USD (G17/P5).',
+            fields: 'PO Batch #, Qty Left, Immediate Raw Cost (PRB/MDL & USD) + Itemized LANDED_COST = Batch Landed USD.',
+            next: 'Triggers ±3% Up/Down Price Review if cost shifted.',
+            links: [{ label: 'Pricing & ±3% Margin ↓', station: 4 }, { label: 'Shelf Stock Drill-Down ↓', station: 3 }]
+          }
+        ],
+        options: [
+          {
+            id: 'r-opt-hold', label: 'Wrong-SKU Hold Corner (ON_HOLD G14)',
+            contours: ['goods', 'cash'], roles: ['warehouse', 'manager', 'accountant'],
+            owner: 'Warehouse → Office Resolution',
+            how: 'Unplanned/wrong boxes get Plan = 0, Fact > 0 in ON_HOLD (0 sellable) in the physical Hold Corner without freezing matched lines. Office picks ACCEPT_TO_STOCK or RETURN_TO_SUPPLIER (auto-reminds driver next trip, G14).',
+            howRu: 'Чужой/незаказанный товар ставится строкой План = 0, Факт > 0 в карантин «На выяснении» (0 в продажу), не задерживая остальной приход. Офис выбирает: принять в продажу или вернуть поставщику в следующем рейсе (G14).',
+            fields: 'ON_HOLD Status, Resolution (ACCEPT_TO_STOCK | RETURN_TO_SUPPLIER), Vendor Credit.',
+            next: 'Reminds PO & Buying Trip on next pickup.',
+            links: [{ label: '← Next Trip Reminder', station: 1 }]
+          },
+          {
+            id: 'r-opt-claim', label: 'Paid > Fact & Owed Replacements (G15)',
+            contours: ['goods', 'cash'], roles: ['manager', 'accountant', 'ceo'],
+            owner: 'Manager / Office (Tight Stock Rule)',
+            how: 'Because stock runs tight (впритык), shelf Fact Qty ALWAYS drops immediately to physical reality (retiring fake outgoing/return customer invoices!). Pick ABSORB_SUPPLIER_SHORT, ABSORB_TRANSIT_BREAKAGE, or SUPPLIER_CREDIT_CLAIM (tracks owed packs for next trip, G15).',
+            howRu: 'Так как склад работает впритык, на полку сразу ставится только реальный физический «Факт» (без фиктивных расходных накладных!). Разница списывается в недовоз/бой ЛИБО вешается напоминанием SUPPLIER_CREDIT_CLAIM на следующий рейс (G15).',
+            fields: 'Physical Fact Qty, Gap Switch (SUPPLIER_SHORT | TRANSIT_BREAKAGE | SUPPLIER_CREDIT_CLAIM).',
+            next: 'Surfaces owed replacement packs on next PO for that supplier.',
+            links: [{ label: 'G7 Loss Codes Guide ↓', expFolder: 6 }, { label: '← Next Supplier PO', station: 1 }]
+          },
+          {
+            id: 'r-opt-sample', label: 'Phytosanitary Sample (-1 Манка G7)',
+            contours: ['goods', 'cash'], roles: ['manager', 'accountant', 'ceo'],
+            owner: 'Office Coded Write-Off',
+            how: 'When Phytosanitary Service takes 1 pack of grain/pasta for mandatory stamp inspection, write it off in 1 click under CERTIFICATION_SAMPLE (OPERATING_EXPENSE) instead of creating a fake customer invoice (G7).',
+            howRu: 'Когда фитосанитарная служба забирает 1 пачку крупы/манки на анализ, она списывается в 1 клик кодом CERTIFICATION_SAMPLE на расходы фирмы — без создания фиктивных клиентских накладных (G7).',
+            fields: 'Reason Code = CERTIFICATION_SAMPLE, Qty = 1, FIFO Cost → INVENTORY_LOSSES.',
+            next: 'Rolls up cleanly under Coded Stock Write-Offs in P&L.',
+            links: [{ label: 'Open G7 Sample Rule ↓', expFolder: 6 }]
+          }
+        ]
+      },
+      {
+        idx: 3,
+        color: 'var(--cyan)',
+        title: 'Shelf Stock & Recount',
+        ru: 'Остатки, вес кг и переучёт Пн/Чт',
+        doc: 'Live Ledger + 1-Doc Mon/Thu Recount (G16/G18/G23)',
+        contours: ['goods', 'cash'],
+        roles: ['ceo', 'manager', 'accountant', 'warehouse'],
+        tag: 'Mon & Thu Selective',
+        steps: [
+          {
+            id: 'k1', num: '①', name: 'Base UoM, Pack & Weight kg', ru: 'Ед. изм., упаковка и вес G16/G23',
+            contours: ['goods'], roles: ['manager', 'warehouse', 'ceo'],
+            owner: 'Office + Warehouse',
+            how: 'Every Inner Product stores 100% of stock, costs, and prices in 1 canonical Base Unit (bottle, pack, pcs, kg, L) with optional Units per Box/Pack (pack+piece input, zero unpacking docs) and Unit Gross Weight (kg) for van load calculations (G16/G23).',
+            howRu: 'Весь учёт остатков и цен ведётся в 1 базовой единице (бут., пачка, шт., кг) с коэффициентом упаковки (ввод ящиками+штуками без актов разукомплектации) и весом брутто ед. (кг) для расчёта загрузки машин (G16/G23).',
+            fields: 'Base Unit (int vs 0.001 kg/L), Units per Pack, Unit Gross Weight (kg).',
+            next: 'Feeds live Order & Van Load Weight (kg) in Calls & Picking.',
+            links: [{ label: 'Client Calls & Load kg ↓', station: 5 }, { label: '1-Copy Pick & Delivery ←', station: 6 }]
+          },
+          {
+            id: 'k2', num: '②', name: 'Dual-View Live Shelf Stock', ru: 'Плоский список и дерево G16',
+            contours: ['goods'], roles: ['manager', 'warehouse', 'accountant', 'ceo'],
+            owner: 'Warehouse (Qty/kg Only) + Office (PO Batches)',
+            how: 'Toggle Live Shelf Stock in 1 click between Plain Product List (fast prefix/digit/Supplier search, category optional) and the 6-Folder Category Tree (Beverages, Canned, Grains, Spices, Confectionery, Household + Uncategorized, G16/G19).',
+            howRu: 'Переключение остатков в 1 клик между Плоским списком (быстрый поиск по буквам/цифрам и фильтру поставщика) и Деревом 6 категорий (товары без папки лежат в «Без категории», G16/G19).',
+            fields: 'Plain List ↔ Category Tree, Supplier Filter, Total Qty, Office PO-Batch Expand.',
+            next: 'Provides live availability during daily client calling.',
+            links: [{ label: 'Client Calls & Orders ↓', station: 5 }]
+          },
+          {
+            id: 'k3', num: '③', name: 'Mon & Thu Cycle Recount', ru: 'Выборочный переучёт Пн/Чт G18',
+            contours: ['goods'], roles: ['manager', 'warehouse', 'ceo'],
+            owner: 'Manager + Warehouse (Trust-Based Visual Check)',
+            how: 'Twice-weekly selective partial cycle recounts on Mondays and Thursdays (lighter route days) targeting specific product groups where a picking error was felt or stock sat long — zero full-warehouse freeze. Shows Book Qty beside Counted Fact (with optional hide-Book toggle, G18).',
+            howRu: 'Выборочный частичный переучёт 2 раза в неделю (понедельник и четверг) по отдельным группам товаров без остановки склада. Показывает «Учёт» рядом с полем «Факт» (с опцией скрытия учёта при диктовке, G18).',
+            fields: 'Recount #, Selected Group / SKUs, Book Qty (Учёт), Counted Fact (Box+Piece helper).',
+            next: 'Resolves shortages, surpluses, and swaps in the same single document.',
+            links: [{ label: 'Open G7 Recount Codes ↓', expFolder: 6 }]
+          },
+          {
+            id: 'k4', num: '④', name: '1-Doc Variance & Swaps', ru: 'Недостачи/излишки в 1 док. G18',
+            contours: ['goods', 'cash'], roles: ['ceo', 'manager', 'accountant'],
+            owner: 'Office → CEO Approval (Zero Worker Payroll Liability)',
+            how: 'Handles all 4 cases in 1 Recount document: matches (1 tap), shortages (G7 code, auto-FIFO to company expense — zero warehouse payroll deduction), surpluses/found items (RECOUNT_SURPLUS at latest batch USD Landed Cost), and side-by-side flavor swaps (пересорт, G18).',
+            howRu: 'Все 4 случая в ОДНОМ документе переучёта: совпадение, недостача (по ФИФО на расходы фирмы — кладовщики материально не наказываются), излишек (RECOUNT_SURPLUS) и пересорт вкусов (G18).',
+            fields: 'Shortage Code (RECOUNT_ADJUSTMENT) / Surplus Code (RECOUNT_SURPLUS), Net USD Impact.',
+            next: 'Updates Live Stock & rolls net variance into CEO P&L.',
+            links: [{ label: 'CEO P&L in Cash Desk ↑', station: 0 }, { label: 'G7 Loss & Surplus Guide ↓', expFolder: 6 }]
+          }
+        ],
+        options: [
+          {
+            id: 'k-opt-spoil', label: 'Mid-Week Shelf Spoilage / Breakage (G7)',
+            contours: ['goods', 'cash'], roles: ['warehouse', 'manager', 'ceo'],
+            owner: 'Warehouse Reports → Office / CEO Approves',
+            how: 'Broken jars or expired/spoiled packs spotted mid-week write off immediately via WAREHOUSE_SHORTAGE or EXPIRED_SPOILED (auto-FIFO) so live stock stays accurate before afternoon picking (G7).',
+            howRu: 'Разбитый на складе товар или порча среди недели сразу списываются по кодам WAREHOUSE_SHORTAGE / EXPIRED_SPOILED (по ФИФО), чтобы остаток к прозвону был точным (G7).',
+            fields: 'Write-Off #, SKU, Qty, Reason Code, Approved By.',
+            next: 'Deducts oldest PO batch & logs under Inventory Losses.',
+            links: [{ label: 'G7 Reason Hints ↓', expFolder: 6 }]
+          }
+        ]
+      },
+      {
+        idx: 4,
+        color: 'var(--warning)',
+        title: 'Pricing & ±3% Margin',
+        ru: 'Цены ПМР, сигнал ±3% и скидки',
+        doc: '4-Price Catalog + 1-Invoice Discounts (G6/G20/G22)',
+        contours: ['cash', 'goods'],
+        roles: ['ceo', 'manager', 'accountant'],
+        tag: '±3% Up/Down • % & +PRB',
+        steps: [
+          {
+            id: 'p1', num: '①', name: 'Bidirectional ±3% Queue', ru: 'Сигнал ±3% вверх и вниз G6',
+            contours: ['cash'], roles: ['manager', 'ceo'],
+            owner: 'System Trigger → Manager / CEO',
+            how: 'Flags SKUs into the Price Review Queue whenever incoming purchase or landed cost shifts >3% EITHER UP OR DOWN (passing supplier price drops on promptly in hyper-competitive PMR alongside cost spikes) or when exchange-rate shifts breach margin floor (G6/G20).',
+            howRu: 'Подсвечивает позиции красным флагом при изменении входной цены более чем на ±3% ВВЕРХ ИЛИ ВНИЗ (чтобы не терять клиентов в ПМР при снижении цен у поставщиков, а не только при росте) и при просадке маржи от курса (G6/G20).',
+            fields: 'Flagged SKU, Trigger (±3% Cost Up | ±3% Cost Down | Rate Shift | Floor), Old vs New Cost.',
+            next: 'Manager updates only flagged items without extra mandatory repricing acts (S1).',
+            links: [{ label: '← From Arrival PO Batches', station: 2 }]
+          },
+          {
+            id: 'p2', num: '②', name: 'Fixed PRB & 4-Price View', ru: 'Круглая цена ПМР и 4 цены G20',
+            contours: ['cash'], roles: ['manager', 'ceo', 'accountant'],
+            owner: 'Manager / CEO (Sell Price Visible to Drivers; Hidden from Whse)',
+            how: 'Stores one round Base Selling Price in PRB per SKU (zero per-client price lists) alongside all 4 operational numbers: Purchase PRB & USD + Selling PRB & Live USD at 16.70 Commercial rate. Rate edits never silently jitter client PRB prices (G20).',
+            howRu: 'Хранит одну круглую базовую цену продажи в рублях ПМР и показывает все 4 цены (входная ПМР и USD + продажная ПМР и USD по коммерческому курсу). Смена курса не меняет цены сама без решения менеджера (G20).',
+            fields: 'Purchase PRB, Purchase/Landed USD, Fixed Selling PRB, Live Selling USD, Replacement Margin %.',
+            next: 'Snapshots clean PRB base price onto new client orders.',
+            links: [{ label: 'Next: Client Calls & Orders ←', station: 5 }]
+          },
+          {
+            id: 'p3', num: '③', name: '1-Invoice Line/Doc Discounts', ru: 'Скидки % и руб. в 1 накл. G22',
+            contours: ['cash'], roles: ['manager', 'accountant', 'ceo'],
+            owner: 'Manager / Office',
+            how: 'Retires splitting 1 order into 2–3 separate invoices: keeps Base Selling Price visible on every row and supports per-line manual discounts (% or PRB sum) + optional whole-invoice rounding/discount (with No-Discount lock protecting thin-margin staples, G22).',
+            howRu: 'Убирает выписку 2–3 разных накладных одному клиенту: базовая цена видна в строке, доступны построчные скидки (% или сумма в рублях) + общее округление накладной с защитой низкомаржинальных позиций (G22).',
+            fields: 'Base Selling PRB, Line Discount (% | PRB), No-Discount Lock, Header Discount / Rounding.',
+            next: 'Checked live against Raw & Landed Cost in Step ④.',
+            links: [{ label: 'Used Live in Client Calls ←', station: 5 }]
+          },
+          {
+            id: 'p4', num: '④', name: 'Inline Margin Guard', ru: 'Живая маржа в заказе G6/G22',
+            contours: ['cash'], roles: ['manager', 'ceo', 'accountant'],
+            owner: 'Office Only (Never Printed; Hidden from Whse & Drivers)',
+            how: 'Shows Raw & Landed Cost + post-discount Net Margin % right inside the Sales Invoice row during phone calls (no switching back to Price List!) and raises a non-blocking Soft Warning with audit logging if a discount dips below floor/cost (G6/G22).',
+            howRu: 'Показывает закупочную/полную себестоимость и чистую маржу после скидки прямо в строке заказа во время звонка (не печатается клиенту!) и мягко предупреждает при уходе в минус (G6/G22).',
+            fields: 'Inline Raw/Landed Cost, Post-Discount Net Margin %, Soft Warning Banner, Override User.',
+            next: 'Freezes approved prices onto 1-copy printed delivery invoice.',
+            links: [{ label: '1-Copy Pick & Delivery ←', station: 6 }]
+          }
+        ],
+        options: [
+          {
+            id: 'p-opt-markup', label: 'Markup Modes: % & Fixed +PRB (G6/G20)',
+            contours: ['cash'], roles: ['manager', 'ceo'],
+            owner: 'Manager / CEO',
+            how: 'Supports both fixed +PRB unit markups (+0.50 or +1.00 PRB on local water coordinated across wholesale bases, unchanged for months) and % markups (3–10% Sheriff/Giper, 13–15% Rist, 25–30% Chisinau imports).',
+            howRu: 'Поддерживает как фиксированную наценку в рублях (+0,50 / +1 руб. на местную воду по договорённости баз), так и процентную по группам (3–10% Шериф/Гипер, 13–15% Рист, 25–30% Кишинёв).',
+            fields: 'Markup Helper (% | +PRB), Thin-Margin Flag.',
+            next: 'Sets Base Selling PRB in Step ②.',
+            links: []
+          },
+          {
+            id: 'p-opt-staff', label: 'Employee Sale at Raw Cost (По закупке G6/G13)',
+            contours: ['cash', 'goods'], roles: ['ceo', 'manager', 'accountant'],
+            owner: 'Internal Staff Benefit',
+            how: 'Company staff buy small personal quantities strictly at PO-Batch Raw Purchase Cost (excluding LANDED_COST customs/fuel overhead), exempt from margin warnings and separated from commercial margin stats (G6/G13).',
+            howRu: 'Своим сотрудникам товар отпускается строго по чистой цене закупки (без наценки и без ТЗР), без предупреждений о марже и отдельно от коммерческой прибыли (G6/G13).',
+            fields: 'Sale Type = Employee At-Cost, Source PO Raw Cost.',
+            next: 'Deducts FIFO stock & settles at Cash Desk.',
+            links: [{ label: 'Office Cash Desk ↑', station: 0 }]
+          }
+        ]
+      },
+      {
+        idx: 5,
+        color: 'var(--purple)',
+        title: 'Client Calls & Orders',
+        ru: 'Прозвон, дата выезда и вес',
+        doc: 'Call Task + Sales Invoice (G8/G23/G24)',
+        contours: ['goods', 'cash'],
+        roles: ['ceo', 'manager', 'accountant'],
+        tag: 'Today City / Tomorrow Reg.',
+        steps: [
+          {
+            id: 'cl1', num: '①', name: 'Route & Delivery Date', ru: 'Направление и дата выезда G8',
+            contours: ['goods'], roles: ['manager', 'accountant', 'ceo'],
+            owner: 'Manager / Shared Office (3)',
+            how: 'Follows weekly cadence (Mon/Thu Dubasari+City, Tue/Fri Slobozia+City, Sat City). Because Office calls BOTH same-day City shops and next-day regional stops during one shift, binds every Call Task & Invoice to Route Direction + Scheduled Delivery Date (G8).',
+            howRu: 'Идёт по недельному графику (Пн/Чт Дубоссары+Город, Вт/Пт Слободзея+Город, Сб Город). Так как за один день звонят и по городу на сегодня, и по району на завтра, заказ жёстко привязан к направлению и дате выезда (G8).',
+            fields: 'Route Direction, Calling Day, Scheduled Delivery Date (Today City | Tomorrow Region).',
+            next: 'Separates today’s picking & van weight from tomorrow’s regional load.',
+            links: [{ label: 'Next: 1-Copy Pick & Delivery ←', station: 6 }]
+          },
+          {
+            id: 'cl2', num: '②', name: 'Call Task & 4 Statuses', ru: 'Задача и 4 статуса звонка G8',
+            contours: ['goods'], roles: ['manager', 'accountant', 'ceo'],
+            owner: 'Shared Office (3) — Replaces Untracked Phone Sheet',
+            how: 'Models every call as a first-class Task linked to Counterparty, Invoice, and chained Tasks with 4 immutable codes: ORDERED, CALLBACK (+ date), NO_ANSWER, DECLINED — so substitute office staff never double-call clients (G8).',
+            howRu: 'Заменяет статичный список телефонов задачей со связями и 4 статусами (ЗАКАЗАЛ, ПЕРЕЗВОНИТЬ, НЕДОЗВОН, ОТКАЗ), чтобы любой сотрудник офиса видел, кому уже звонили в смену (G8).',
+            fields: 'Task #, Client Link, Status (ORDERED | CALLBACK | NO_ANSWER | DECLINED), Linked Invoice #.',
+            next: 'Creates Sales Invoice on ORDERED or schedules follow-up.',
+            links: []
+          },
+          {
+            id: 'cl3', num: '③', name: 'Context & К довозу Prompt', ru: 'Долг, скидка и довозы G22/G24',
+            contours: ['cash', 'goods'], roles: ['manager', 'accountant', 'ceo'],
+            owner: 'Office Order Entry',
+            how: 'Displays phone, Client Discount Note (G22), open AR debt & aging bills (G25), fast prefix/digit SKU search, and auto-prompts any promised Back-Deliveries (К довозу, G24) owed from the previous run.',
+            howRu: 'В окне звонка сразу видны телефон, заметка по скидке клиента (G22), текущий долг по старым накладным (G25), быстрый поиск по буквам/цифрам и напоминание об обещанных «К довозу» позициях (G24).',
+            fields: 'Client Discount Note, Open AR Total & Aging, Pending К довозу Lines, Fast SKU Search.',
+            next: 'Adds regular & back-delivered items into one clean Sales Invoice.',
+            links: [{ label: '← Pricing & Discounts (G22)', station: 4 }, { label: '← From Довоз Queue (G24)', station: 6 }]
+          },
+          {
+            id: 'cl4', num: '④', name: 'Order & Van Load Weight kg', ru: 'Вес заказа и машины в кг G23',
+            contours: ['goods'], roles: ['manager', 'warehouse', 'drivers', 'ceo'],
+            owner: 'Manager + Warehouse / Drivers',
+            how: 'Auto-calculates Total Order Weight (kg) in the invoice footer and rolls up Total Van Load Weight (kg) per Route Direction + Scheduled Delivery Date — retiring manual summer calculator checks for truck capacity (G23).',
+            howRu: 'Автоматически считает вес заявки (кг) в подвале накладной и общий тоннаж загрузки машины (кг) отдельно по направлению и дате развозки — без ручного пересчёта бутылок на калькуляторе летом (G23).',
+            fields: 'Line Weight (Qty × Unit kg), Order Total Weight (kg), Route + Delivery Date Van Load (kg).',
+            next: 'Hands capacity-checked orders to 1-Copy Picking & Delivery.',
+            links: [{ label: 'Next: 1-Copy Pick & Delivery ←', station: 6 }, { label: 'Unit Weight on SKU ↑', station: 3 }]
+          }
+        ],
+        options: [
+          {
+            id: 'cl-opt-churn', label: '2+ Missed-Cycle Churn Alert (Сигнал оттока G8)',
+            contours: ['goods'], roles: ['manager', 'ceo'],
+            owner: 'System → Manager / CEO',
+            how: 'Automatically flags active clients who skip 2+ consecutive route calling cycles without ordering so Office follows up before losing the shop (G8).',
+            howRu: 'Автоматически подсвечивает активных клиентов, пропустивших 2 и более циклов заказа подряд, для удержания точки (G8).',
+            fields: 'Client, Consecutive Skipped Cycles, Last Order Date.',
+            next: 'Creates priority retention call task.',
+            links: []
+          },
+          {
+            id: 'cl-opt-split', label: 'Split Overweight Order Across 2 Vans (G23)',
+            contours: ['goods'], roles: ['manager', 'warehouse'],
+            owner: 'Manager',
+            how: 'When a heavy summer beverage order exceeds single-van weight capacity, Office splits it cleanly into two delivery invoices assigned to separate vans/runs (G23).',
+            howRu: 'Если тяжёлая летняя заявка с водой превышает грузоподъёмность машины, она делится на две накладные под две машины/рейса (G23).',
+            fields: 'Order Weight (kg), Assigned Van / Run.',
+            next: 'Dispatches separately in Picking & Delivery.',
+            links: [{ label: '1-Copy Pick & Delivery ←', station: 6 }]
+          }
+        ]
+      },
+      {
+        idx: 6,
+        color: 'var(--pink)',
+        title: '1-Copy Pick & Delivery',
+        ru: 'Сборка по 1 экз., развозка и довозы',
+        doc: '1-Copy Invoice + Route Sheet (G2/G24)',
+        contours: ['goods', 'cash'],
+        roles: ['warehouse', 'drivers', 'manager', 'accountant', 'ceo'],
+        tag: '1 Paper Copy • Довоз',
+        steps: [
+          {
+            id: 'd1', num: '①', name: '1-Copy Print & Freeze', ru: 'Печать 1 экз. накладной G24',
+            contours: ['goods', 'cash'], roles: ['manager', 'warehouse', 'drivers'],
+            owner: 'Office Prints 1 Copy → Warehouse → Client',
+            how: 'Office prints strictly ONE paper copy of the Sales Invoice (saving paper and preventing 2-copy mix-ups): Warehouse picks from it, loads the van, and Driver leaves that sole paper copy with the client. Dispatched unit prices freeze against catalog changes (G20/G24).',
+            howRu: 'Печатается ровно ОДИН бумажный экземпляр накладной: по нему кладовщик собирает машину, и он же отдаётся клиенту вместе с товаром. Цены уехавшей накладной замораживаются (G20/G24).',
+            fields: 'Invoice #, 1 Printed Copy, Frozen Net Prices, Order Weight (kg), Editable Qty Until Recon.',
+            next: 'Warehouse assembles physical load by Route + Delivery Date.',
+            links: [{ label: '← Client Calls & Orders', station: 5 }]
+          },
+          {
+            id: 'd2', num: '②', name: 'Auto-FIFO Load Picking', ru: 'Сборка склада (без цен) G17',
+            contours: ['goods'], roles: ['warehouse', 'manager'],
+            owner: 'Warehouse (2) — Sees Qty, Pack & Weight Only',
+            how: 'Warehouse picks truck loads grouped by Route + Scheduled Delivery Date (seeing zero prices or margins), while accounting consumes oldest PO batches automatically via FIFO behind the scenes (G17/G23).',
+            howRu: 'Склад комплектует машину по направлению и дате доставки (видя только количество, упаковки и вес без цен), а система списывает старейшие партии прихода автоматически по ФИФО (G17/G23).',
+            fields: 'Route Run Load List, Base Unit + Pack Count, Total Van kg, Auto-FIFO Batch Link.',
+            next: 'Shortages resolve via Deduct or Promised Довоз before/on delivery.',
+            links: [{ label: 'Shelf Stock Batches ↗', station: 3 }]
+          },
+          {
+            id: 'd3', num: '③', name: 'Route Delivery & Sheet', ru: 'Развозка и путевой отчёт G24',
+            contours: ['goods', 'cash'], roles: ['drivers', 'warehouse', 'accountant', 'manager'],
+            owner: 'Drivers (2) — Sees Selling Prices & Totals Only',
+            how: 'Driver delivers goods with the 1-copy invoice and logs every stop on the Route Sheet (Путевой бланк): cash paid for today’s bill, deferred credit mark ("в долг"), lump/partial cash collected toward month-old debt, and any breakage/shortage notes (G1/G24/G25).',
+            howRu: 'Водитель отдаёт товар с единственной накладной, а в путевой отчёт записывает клиента, оплату за сегодня, отметку «в долг», сбор денег по старым месячным долгам и пометки о бое/недовозе (G1/G24/G25).',
+            fields: 'Route Sheet #, Stop List (Client, Today Cash, Old Debt Cash, Credit Flag, Deduction Notes).',
+            next: 'Handed to Office at end of day for Reconcile & FIFO Debt.',
+            links: [{ label: 'Next: Reconcile & FIFO Debt ↑', station: 7 }]
+          }
+        ],
+        options: [
+          {
+            id: 'd-opt-deduct', label: 'Shortage 1: Deduct & Close (Вычеркнуть G24)',
+            contours: ['goods', 'cash'], roles: ['warehouse', 'drivers', 'manager', 'accountant'],
+            owner: 'Warehouse / Driver → Office',
+            how: 'If an item was missing/forgotten during loading and the client says "cross it out", today’s invoice qty & total drop immediately and the unshipped units stay in / return to Warehouse Stock (G24).',
+            howRu: 'Если товар не доложили и клиент говорит «вычёркивай», количество и сумма накладной уменьшаются по факту, а невывезенный товар сразу возвращается на остаток склада (G24).',
+            fields: 'Reduced Delivered Qty, Unshipped Qty → Shelf Stock.',
+            next: 'Settled cleanly at Route Reconciliation.',
+            links: [{ label: 'Reconcile & Qty Lock ↑', station: 7 }]
+          },
+          {
+            id: 'd-opt-dovoz', label: 'Shortage 2: Promised Довоз — Pay Today Qty Only (G24)',
+            contours: ['goods', 'cash'], roles: ['warehouse', 'drivers', 'manager'],
+            owner: 'Retires Sticky Notes (Записочки)',
+            how: 'When the client says "bring the missing 2 packs next time (довезёте)": today’s invoice STILL drops to physical delivered qty (client pays ONLY for what arrived today; zero phantom shipped stock!), and 1 click queues a linked К довозу task auto-prompted on their next call/invoice (G24).',
+            howRu: 'Если клиент просит «довезти 2 пачки в следующий раз»: в сегодняшней накладной остаётся ТОЛЬКО реально привезённое кол-во (клиент платит строго за доставленное сегодня!), а недовоз в 1 клик встаёт в задачу «К довозу» вместо бумажных записочек (G24).',
+            fields: 'Billed Qty = Delivered Today Only, Unshipped → Stock, Linked К довозу Task.',
+            next: 'Loops back into Client Calls & Orders for the next cycle.',
+            links: [{ label: 'Loops to Client Calls →', station: 5 }]
+          },
+          {
+            id: 'd-opt-payouts', label: 'On-Route Cash Payouts: Parking & Advances (G24)',
+            contours: ['cash'], roles: ['drivers', 'warehouse', 'accountant'],
+            owner: 'Driver / Picker → Reconciled at Office',
+            how: 'Small cash payouts taken directly from route collections — such as 5 PRB market parking (DELIVERY_PARKING) or a worker wage advance (STAFF_WAGES) — log right on the Route Sheet so Net Cash Handed In reconciles to the ruble (G24).',
+            howRu: 'Мелкие выдачи прямо из выручки на маршруте (стоянка на рынке 5 руб. → DELIVERY_PARKING или аванс сотруднику → STAFF_WAGES) фиксируются в путевом отчёте для точной вечерней сверки (G24).',
+            fields: 'On-Route Payout Item (DELIVERY_PARKING | STAFF_WAGES), Amount (PRB).',
+            next: 'Deducted cleanly during End-of-Day Route Reconciliation.',
+            links: [{ label: 'Expense Folder 2 (Parking) ↓', expFolder: 1 }, { label: 'Reconcile & FIFO Debt ↑', station: 7 }]
+          }
+        ]
+      },
+      {
+        idx: 7,
+        color: 'var(--cash)',
+        title: 'Reconcile & FIFO Debt',
+        ru: 'Сверка рейса и оплата долга ФИФО',
+        doc: 'Route Recon + 1-Client Payment (G1/G2/G25)',
+        contours: ['cash', 'goods'],
+        roles: ['accountant', 'manager', 'ceo'],
+        tag: 'Closes Loop → Cash Desk ⤴',
+        steps: [
+          {
+            id: 'rc1', num: '①', name: 'Route Recon & Qty Lock', ru: 'Сверка путевого и блок кол-ва G1',
+            contours: ['cash', 'goods'], roles: ['accountant', 'manager', 'ceo'],
+            owner: 'Accountant / Office (Audit-Logged)',
+            how: 'Matches the driver’s Route Sheet against physical cash: applies shortages/довозы, posts small on-route payouts (parking / wage advances, G24), verifies Collected Cash − Payouts = Net Cash, and locks delivered invoice quantities forever (G1).',
+            howRu: 'Вечерняя сверка путевого бланка с наличными: проводит вычеты и довозы, учитывает мелкие расходы с маршрута (стоянка, аванс, G24), проверяет чистую выручку и блокирует доставленные количества в накладных (G1).',
+            fields: 'Route Sheet #, Locked Delivered Qty, On-Route Payouts, Net Cash Handed In, Reconciled By.',
+            next: 'Splits physical deductions in Step ② and allocates client payments in Step ③.',
+            links: [{ label: '← From 1-Copy Delivery', station: 6 }]
+          },
+          {
+            id: 'rc2', num: '②', name: 'Return to Batch vs Breakage', ru: 'Возврат в партию vs Бой G2/G17',
+            contours: ['goods', 'cash'], roles: ['accountant', 'manager', 'warehouse', 'ceo'],
+            owner: 'Office + Warehouse',
+            how: 'Splits every delivery deduction into two explicit outcomes (G2): Undamaged Refusal / Unshipped returns to Warehouse Stock and restores its exact source PO Batch (G17), while Damaged / Lost writes off under TRANSIT_BREAKAGE to company OPEX (zero worker deduction, G7).',
+            howRu: 'Делит каждый вычет на 2 чётких исхода (G2): целый товар возвращается на полку в свою исходную партию прихода (G17), а разбитый/утерянный списывается кодом TRANSIT_BREAKAGE на расходы фирмы без удержаний с людей (G7).',
+            fields: 'Outcome (RETURN_TO_STOCK → Source PO Batch | TRANSIT_BREAKAGE → G7 Loss).',
+            next: 'Restores Shelf Stock or rolls into CEO Loss Reports.',
+            links: [{ label: 'Restores Shelf Stock →', station: 3 }, { label: 'G7 Breakage Code ↓', expFolder: 6 }]
+          },
+          {
+            id: 'rc3', num: '③', name: '1 Pay = 1 Client Auto-FIFO', ru: '1 оплата = 1 клиент (ФИФО) G25',
+            contours: ['cash'], roles: ['accountant', 'manager', 'ceo'],
+            owner: 'Retires Paper "Magic Debtors’ Notebook"',
+            how: 'Replaces binary 0/1 flags and the red-pen Debtors’ Notebook: every customer debt payment is 1 Document = 1 Client. Enter lump or partial cash (e.g. 900 PRB toward month-old bills); system lists open Unpaid / Partially Paid invoices oldest-first and auto-allocates via FIFO, showing remaining client debt immediately (G25).',
+            howRu: 'Убирает старые нолики/галочки и бумажную «волшебную тетрадку должников»: 1 документ оплаты = 1 клиент. Вводится сумма (напр. 900 руб. по старым долгам) — система автоматически закрывает старейшие накладные по ФИФО (полностью и частично) и сразу показывает остаток долга клиента (G25).',
+            fields: 'Payment #, Single Client, Cash Received, Auto-FIFO Invoice Allocations, Remaining Client AR.',
+            next: 'Updates Unpaid / Partially Paid / Paid statuses & Client Context Card.',
+            links: [{ label: 'Updates Client Calls AR ↓', station: 5 }]
+          },
+          {
+            id: 'rc4', num: '④', name: 'Refill Cash Desk (Loop Closes)', ru: 'В кассу офиса — цикл замкнут ⤴',
+            contours: ['cash'], roles: ['accountant', 'manager', 'ceo'],
+            owner: 'Accountant / Office → Closes the Wholesale Loop',
+            how: 'Deposits net reconciled route & debt cash directly back into the Office Cash Desk pockets (PRB / USD / MDL), replenishing working capital for tomorrow’s PO & Buying Trip — completing the continuous closed wholesale loop.',
+            howRu: 'Приходует сверенную выручку и собранные долги обратно в карманы центральной кассы офиса (ПМР / USD / MDL), пополняя оборотный капитал для следующей закупки — непрерывный цикл замкнут.',
+            fields: 'Deposited Net Cash (PRB / USD / MDL), Linked Route Sheet & Payment Docs.',
+            next: 'Flows clockwise ⤴ straight into Office Cash Desk & Rates!',
+            links: [{ label: '⤴ Closes Loop → Office Cash Desk', station: 0 }]
+          }
+        ],
+        options: [
+          {
+            id: 'rc-opt-credit', label: 'Deferred Credit Delivery (В долг 1–4 нед. G1)',
+            contours: ['cash'], roles: ['manager', 'accountant'],
+            owner: 'Standard Credit Terms',
+            how: 'When a shop receives today’s goods on 1–4 week credit ("в долг"), invoice quantities still lock at tonight’s reconciliation while Payment Status remains Unpaid in Client AR until future FIFO payments arrive (G1/G25).',
+            howRu: 'При отгрузке точки «в долг» (на 1–4 недели) количества в накладной блокируются вечером при сверке, а статус «Не оплачена» висит в дебиторке клиента до следующих оплат по ФИФО (G1/G25).',
+            fields: 'Qty Locked = True, Payment Status = Unpaid, Aging Days.',
+            next: 'Tracked in Client AR & visible on next Call Task.',
+            links: [{ label: 'Client Calls Context ↓', station: 5 }]
+          },
+          {
+            id: 'rc-opt-manual', label: 'Manual Specific-Invoice Override (G25)',
+            contours: ['cash'], roles: ['accountant', 'manager'],
+            owner: 'Accountant / Manager',
+            how: 'While oldest-first FIFO is proposed automatically on every 1-Client Payment, Office can override allocation in 1 click whenever a client explicitly pays a specific invoice number (G25).',
+            howRu: 'По умолчанию оплата разносится на самые старые долги по ФИФО, но менеджер может в 1 клик вручную указать конкретную накладную, если клиент платит строго за неё (G25).',
+            fields: 'Allocation Mode (Auto-FIFO Default | Manual Invoice Pick).',
+            next: 'Marks chosen invoice Paid / Partially Paid.',
+            links: []
+          }
+        ]
+      }
+    ];
+
+    const EXPENSE_FOLDERS = [
+      {
+        name: '1. Procurement & Trips',
+        items: [
+          { label: 'Purchasing Trip Gasoline (Бензин закупочного рейса)', code: 'TRIP_GASOLINE', beh: 'LANDED_COST', behColor: 'var(--warning)', help: 'ONLY when fueling a truck going to buy from suppliers (Chișinău / local pickup). Allocates into PO-Batch Landed Cost by USD value. Never use for client deliveries!' },
+          { label: 'Border, Customs & Phytosanitary Fees (Таможня и фитосанитарка)', code: 'TRIP_BORDER_FEES', beh: 'LANDED_COST', behColor: 'var(--warning)', help: 'Lump-sum border customs clearance (e.g. 3,500 PRB), Phytosanitary Service stamp/certificate fees (~200 PRB on grain/pasta imports), or market entry slips. (Separate detailed Customs Document planned later.)' },
+          { label: 'Driver Trip Lunches / Per Diem (Обеды / суточные в рейсе)', code: 'TRIP_LUNCHES', beh: 'OPERATING_EXPENSE', behColor: 'var(--cash)', help: 'Driver per-diem meal allowance (e.g. $20 on Chișinău trips), coffee, or water. Goes to monthly overhead (does not raise item cost).' }
+        ]
+      },
+      {
+        name: '2. Delivery & Fleet',
+        items: [
+          { label: 'Customer Delivery Gasoline (Бензин на развозку клиентам)', code: 'DELIVERY_GASOLINE', beh: 'OPERATING_EXPENSE', behColor: 'var(--cash)', help: 'Fueling trucks delivering orders to client shops (Dubăsari, Slobozia, Tiraspol City routes).' },
+          { label: 'Route Parking & Market Entry (Стоянка на развозке)', code: 'DELIVERY_PARKING', beh: 'OPERATING_EXPENSE', behColor: 'var(--cash)', help: 'Small market gate or parking fees paid by drivers during customer route deliveries (e.g. 5 PRB Central Market parking deducted on the Route Sheet, G24).' },
+          { label: 'Truck Repair, Tires & Wash (Ремонт авто, масло, шины)', code: 'FLEET_MAINTENANCE', beh: 'OPERATING_EXPENSE', behColor: 'var(--cash)', help: 'Mechanic bills, spare parts, motor oil, tire changes, or truck washes.' }
+        ]
+      },
+      {
+        name: '3. Warehouse & Premises',
+        items: [
+          { label: 'Warehouse & Office Rent (Аренда склада и офиса)', code: 'WAREHOUSE_RENT', beh: 'OPERATING_EXPENSE', behColor: 'var(--cash)', help: 'Monthly rent paid to the landlord for warehouse or office premises.' },
+          { label: 'Electricity, Heating & Water (Свет, отопление, вода)', code: 'ELECTRICITY_UTILITIES', beh: 'OPERATING_EXPENSE', behColor: 'var(--cash)', help: 'Monthly utility bills: warehouse lighting/fridges, winter heating, water, or trash.' },
+          { label: 'Packing Tape, Film & Supplies (Скотч, плёнка, хозтовары)', code: 'WAREHOUSE_SUPPLIES', beh: 'OPERATING_EXPENSE', behColor: 'var(--cash)', help: 'Stretch wrap, packing tape, gloves, cleaning supplies, 1-copy invoice paper, or toner.' }
+        ]
+      },
+      {
+        name: '4. Comms & Internet',
+        items: [
+          { label: 'Mobile Phone Connection (Мобильная связь)', code: 'MOBILE_CONNECTION', beh: 'OPERATING_EXPENSE', behColor: 'var(--cash)', help: 'Topping up local PMR or Moldovan SIM cards (e.g. 250 MDL/mo driver SIM) for client calling and supplier trips.' },
+          { label: 'Office & Warehouse Internet (Интернет и связь)', code: 'OFFICE_INTERNET', beh: 'OPERATING_EXPENSE', behColor: 'var(--cash)', help: 'Monthly Wi-Fi / fiber internet bills and system hosting.' }
+        ]
+      },
+      {
+        name: '5. Team, Taxes & Losses',
+        items: [
+          { label: 'Salaries, Wage Advances & Shift Pay (Зарплата и авансы)', code: 'STAFF_WAGES', beh: 'OPERATING_EXPENSE', behColor: 'var(--cash)', help: 'Monthly staff wages, mid-month worker wage advances (аванс, including cash logged on a Route Sheet, G24), and substitute shift payouts.' },
+          { label: 'Trade Patent & Local Fees (Патентные платежи и сборы)', code: 'TAXES_PATENTS', beh: 'OPERATING_EXPENSE', behColor: 'var(--cash)', help: 'Monthly trade patents (патент), local municipal fees, or mandatory business permits.' },
+          { label: 'Currency Exchange Spread (Спред обмена валют)', code: 'CURRENCY_EXCHANGE_SPREAD', beh: 'OPERATING_EXPENSE', behColor: 'var(--cash)', help: 'System Auto: posted automatically on Currency Exchange (G9). Staff never pick manually.' },
+          { label: 'Coded Stock Write-Offs (Списания по кодам G7)', code: 'INVENTORY_LOSSES', beh: 'OPERATING_EXPENSE', behColor: 'var(--cash)', help: 'System Auto via Write-Off / Recon: SUPPLIER_SHORT, TRANSIT_BREAKAGE, CERTIFICATION_SAMPLE, WAREHOUSE_SHORTAGE, EXPIRED_SPOILED, RECOUNT_ADJUSTMENT (offset by RECOUNT_SURPLUS).' }
+        ]
+      },
+      {
+        name: '6. Owner & Non-Op',
+        items: [
+          { label: 'Owner Profit Withdrawal (Вывод прибыли собственником)', code: 'OWNER_WITHDRAWAL', beh: 'NON_OPERATING', behColor: 'var(--purple)', help: 'When CEO/Owner withdraws personal dividends from Cash Desk. Deducts cash cleanly without lowering trade Operating Profit.' },
+          { label: 'Major Vehicle / Equipment Buy (Покупка авто / оборудования)', code: 'MAJOR_ASSET_PURCHASE', beh: 'NON_OPERATING', behColor: 'var(--purple)', help: 'Rare big-ticket asset purchases (buying a van, freezer, or racking) rather than routine repairs.' }
+        ]
+      },
+      {
+        name: '7. G7 Loss & Recount',
+        items: [
+          { label: 'Supplier Under-Delivery (Недовоз поставщика — без возврата)', code: 'SUPPLIER_SHORT', beh: 'OPERATING_EXPENSE', behColor: 'var(--warning)', help: 'PO Receipt (G15): Pick when supplier slip charged for more units than arrived and supplier will NOT replace/credit us. (If supplier promised replacement next trip, pick SUPPLIER_CREDIT_CLAIM.)' },
+          { label: 'In-Transit Breakage (Бой при перевозке — рейс или маршрут)', code: 'TRANSIT_BREAKAGE', beh: 'OPERATING_EXPENSE', behColor: 'var(--warning)', help: 'PO Receipt & Route Recon: Pick when jars/bottles/packs broke inside our van either returning from a supplier or delivering on a client route.' },
+          { label: 'Phytosanitary / Inspection Sample (Проба фитосанитарки)', code: 'CERTIFICATION_SAMPLE', beh: 'OPERATING_EXPENSE', behColor: 'var(--warning)', help: 'PO Receipt & Shelf Write-Off: Pick when Phytosanitary Service or lab inspection takes a pack/unit (e.g. -1 pack semolina). Deducts shelf stock cleanly — never create a fake customer invoice!' },
+          { label: 'Expired or Spoiled on Shelf (Просрочка / порча на складе)', code: 'EXPIRED_SPOILED', beh: 'OPERATING_EXPENSE', behColor: 'var(--pink)', help: 'Shelf Write-Off & Mon/Thu Recount: Pick when goods physically sit on shelves with expired dates, torn packaging, moisture, or spoilage and are discarded.' },
+          { label: 'Confirmed Warehouse Loss / Damage (Бой или пропажа на складе)', code: 'WAREHOUSE_SHORTAGE', beh: 'OPERATING_EXPENSE', behColor: 'var(--pink)', help: 'Shelf Write-Off & Mon/Thu Recount: Pick when a worker drops/breaks an item inside the warehouse or missing stock has a known warehouse handling cause.' },
+          { label: 'Cycle Recount Unexplained Diff (Недостача переучёта Пн/Чт)', code: 'RECOUNT_ADJUSTMENT', beh: 'OPERATING_EXPENSE', behColor: 'var(--cash)', help: 'Visual Mon/Thu Recount (G18): Pick when physical shelf Fact is lower than Book Qty after checking on the spot (or for the minus leg of a flavor swap / пересорт).' },
+          { label: 'Cycle Recount Surplus / Swap In (Излишек переучёта Пн/Чт)', code: 'RECOUNT_SURPLUS', beh: 'LOSS_OFFSET (+)', behColor: 'var(--goods)', help: 'Visual Mon/Thu Recount (G18): Pick when physical shelf Fact exceeds Book Qty, an unlisted item is found on shelves, or for the plus leg of a flavor swap (пересорт). Valued at latest PO batch USD Landed Cost.' }
+        ]
+      }
+    ];
+
+    let activeStation = 0;
+    let activeItemId = 'c1';
+    let contourFilter = 'all';
+    let roleFilter = 'all';
+    let drawerOpen = false;
+    let expFolderIdx = 0;
+
+    function toggleTheme() {
+      const isLight = document.documentElement.classList.toggle('light');
+      document.getElementById('theme-btn').textContent = isLight ? 'Dark Theme' : 'Light Theme';
+    }
+
+    function matchesLens(obj) {
+      const cOk = contourFilter === 'all' || obj.contours.includes(contourFilter);
+      const rOk = roleFilter === 'all' || obj.roles.includes(roleFilter);
+      return cOk && rOk;
+    }
+
+    function getStation(idx) {
+      return idx === 'cutover' ? CUTOVER_STATION : LOOP_STATIONS[idx];
+    }
+
+    function renderStations() {
+      // Render separate non-loop Day-1 Cutover Feeder card
+      const cutEl = document.getElementById('st-cutover');
+      if (cutEl) {
+        const isCutAct = activeStation === 'cutover';
+        const cutOk = matchesLens(CUTOVER_STATION);
+        cutEl.className = 'cutover-card' + (isCutAct ? ' active' : '') + (!cutOk ? ' dimmed' : '');
+        const cutDots = CUTOVER_STATION.contours.map(c =>
+          `<span class="c-dot" title="${c === 'cash' ? 'Cash Contour' : 'Goods Contour'}" style="background:${c === 'cash' ? 'var(--cash)' : 'var(--goods)'};"></span>`
+        ).join('');
+        cutEl.innerHTML = `
+          <div class="cutover-left">
+            <div class="cutover-kicker">
+              <span>START • NON-LOOP DAY-1 FEEDER (G26)</span>
+              <span class="contour-dots">${cutDots}</span>
+            </div>
+            <div class="cutover-title">${CUTOVER_STATION.title}</div>
+            <div class="cutover-ru">${CUTOVER_STATION.ru} • Modular multi-doc cutover, locked on post (CEO unlock)</div>
+          </div>
+          <div class="cutover-cats">
+            <span class="cutover-pill">① Shelf Stock</span>
+            <span class="cutover-pill">② Cash Desk</span>
+            <span class="cutover-pill">③ Partner Debts</span>
+            <strong style="color:var(--cyan); font-size:11.5px; margin-left:4px;">${CUTOVER_STATION.tag}</strong>
+          </div>
+        `;
+      }
+
+      const arrows = ['→', '→', '↓', '↓', '←', '←', '↑', '⤴'];
+      LOOP_STATIONS.forEach((st, i) => {
+        const el = document.getElementById('st-' + i);
+        const isAct = i === activeStation;
+        const ok = matchesLens(st);
+        el.className = 'station-card' + (isAct ? ' active' : '') + (!ok ? ' dimmed' : '');
+        el.style.borderColor = isAct ? st.color : 'var(--border)';
+
+        const dots = st.contours.map(c =>
+          `<span class="c-dot" title="${c === 'cash' ? 'Cash Contour' : 'Goods Contour'}" style="background:${c === 'cash' ? 'var(--cash)' : 'var(--goods)'};"></span>`
+        ).join('');
+
+        el.innerHTML = `
+          <div>
+            <div class="st-top">
+              <span class="st-seq" style="color:${st.color};">${i + 1}. ${arrows[i]}</span>
+              <span class="contour-dots">${dots}</span>
+            </div>
+            <div class="st-title">${st.title}</div>
+            <div class="st-ru">${st.ru}</div>
+          </div>
+          <div class="st-meta">
+            <span>${st.steps.length} steps • ${st.options.length} branches</span>
+            <strong style="color:${st.color};">${st.tag}</strong>
+          </div>
+        `;
+      });
+      requestAnimationFrame(drawLoopRails);
+    }
+
+    function selectStation(idx, itemId) {
+      activeStation = idx;
+      const st = getStation(idx);
+      activeItemId = itemId || st.steps[0].id;
+      renderStations();
+      renderWorkbench();
+      renderInspector();
+    }
+
+    function selectItem(id) {
+      activeItemId = id;
+      renderWorkbench();
+      renderInspector();
+    }
+
+    function renderWorkbench() {
+      const st = getStation(activeStation);
+      document.getElementById('oval-workbench').style.borderColor = st.color;
+      document.getElementById('wb-title').textContent = st.idx >= 0
+        ? `${st.idx + 1}. ${st.title} (${st.ru})`
+        : `START (Non-Loop): ${st.title} (${st.ru})`;
+      document.getElementById('wb-sub').textContent = 'Click any core step or dashed branch below to inspect its bilingual EN/RU rule';
+      const docBadge = document.getElementById('wb-doc');
+      docBadge.textContent = st.doc;
+      docBadge.style.borderColor = st.color;
+      docBadge.style.color = st.color;
+
+      document.getElementById('wb-steps').innerHTML = st.steps.map(sp => {
+        const isAct = sp.id === activeItemId;
+        const ok = matchesLens(sp);
+        return `<button class="step-pill ${isAct ? 'active' : ''} ${!ok ? 'dimmed' : ''}"
+          style="${isAct ? 'border-color:' + st.color : ''}"
+          onclick="selectItem('${sp.id}')">
+          <div class="sp-num" style="color:${st.color};">${sp.num} ${st.idx >= 0 ? 'Core Step' : 'Opening Category'}</div>
+          <div class="sp-name">${sp.name}</div>
+          <div class="sp-ru">${sp.ru}</div>
+        </button>`;
+      }).join('');
+
+      document.getElementById('wb-opts').innerHTML =
+        `<span class="wb-opts-label">Branches &amp; Exceptions:</span>` +
+        st.options.map(op => {
+          const isAct = op.id === activeItemId;
+          const ok = matchesLens(op);
+          return `<button class="opt-pill ${isAct ? 'active' : ''} ${!ok ? 'dimmed' : ''}"
+            onclick="selectItem('${op.id}')">${op.label}</button>`;
+        }).join('');
+    }
+
+    function renderInspector() {
+      const st = getStation(activeStation);
+      const step = st.steps.find(s => s.id === activeItemId);
+      const opt = st.options.find(o => o.id === activeItemId);
+      const item = step || opt || st.steps[0];
+      const isOpt = Boolean(opt);
+
+      const badge = document.getElementById('in-badge');
+      badge.textContent = isOpt ? 'Branch / Exception' : `Core Step ${item.num}`;
+      badge.style.color = isOpt ? 'var(--warning)' : st.color;
+      badge.style.border = `1px solid ${isOpt ? 'var(--warning)' : st.color}`;
+
+      document.getElementById('in-title').textContent = isOpt ? item.label : `${item.name} (${item.ru})`;
+      document.getElementById('in-owner').textContent = `Owner & Visibility: ${item.owner}`;
+      document.getElementById('in-how').innerHTML =
+        `<div style="color:var(--fg);">${item.how}</div>` +
+        `<div style="margin-top:6px; padding-top:6px; border-top:1px dashed var(--border); color:var(--muted);">${item.howRu}</div>`;
+      document.getElementById('in-fields').textContent = item.fields;
+      document.getElementById('in-next').textContent = item.next;
+
+      const links = item.links || [];
+      document.getElementById('in-links').innerHTML = links.map(lk => {
+        if (lk.station !== undefined) {
+          return `<button class="focus-chip" onclick="selectStation(${lk.station})">${lk.label}</button>`;
+        }
+        return `<button class="focus-chip" onclick="openRefDrawer('expenses', ${lk.expFolder})">${lk.label}</button>`;
+      }).join('');
+    }
+
+    function setContour(c) {
+      contourFilter = c;
+      document.getElementById('c-all').className = 'chip-btn' + (c === 'all' ? ' active' : '');
+      document.getElementById('c-goods').className = 'chip-btn' + (c === 'goods' ? ' active-goods' : '');
+      document.getElementById('c-cash').className = 'chip-btn' + (c === 'cash' ? ' active-cash' : '');
+      renderStations();
+      renderWorkbench();
+    }
+
+    function setRole(r) {
+      roleFilter = r;
+      ['all', 'ceo', 'manager', 'accountant', 'warehouse', 'drivers'].forEach(k => {
+        document.getElementById('r-' + k).className = 'chip-btn' + (k === r ? ' active' : '');
+      });
+      const banner = document.getElementById('role-banner');
+      if (r === 'all') {
+        banner.classList.remove('show');
+      } else {
+        banner.classList.add('show');
+        document.getElementById('role-banner-text').textContent = ROLE_INFO[r];
+      }
+      renderStations();
+      renderWorkbench();
+    }
+
+    function drawLoopRails() {
+      const svg = document.getElementById('loop-svg');
+      const arena = document.getElementById('arena');
+      if (!svg || !arena || window.innerWidth <= 860) return;
+
+      const ar = arena.getBoundingClientRect();
+      if (!ar.width || !ar.height) return;
+      svg.setAttribute('viewBox', `0 0 ${ar.width} ${ar.height}`);
+
+      const box = (idx) => {
+        const r = document.getElementById('st-' + idx).getBoundingClientRect();
+        return {
+          l: r.left - ar.left,
+          r: r.right - ar.left,
+          t: r.top - ar.top,
+          b: r.bottom - ar.top,
+          cx: r.left - ar.left + r.width / 2,
+          cy: r.top - ar.top + r.height / 2
+        };
+      };
+
+      const b = [0, 1, 2, 3, 4, 5, 6, 7].map(box);
+      const cashOp = contourFilter === 'goods' ? '0.18' : '0.92';
+      const goodsOp = contourFilter === 'cash' ? '0.18' : '0.92';
+
+      // Clockwise segment connectors between the 8 perimeter cards (Outer = Cash, Inner = Goods)
+      const segs = [
+        // 0 -> 1 (Top-Left to Top-Center)
+        { c: [b[0].r + 2, b[0].cy - 5, b[1].l - 4, b[1].cy - 5], g: [b[0].r + 2, b[0].cy + 5, b[1].l - 4, b[1].cy + 5] },
+        // 1 -> 2 (Top-Center to Top-Right)
+        { c: [b[1].r + 2, b[1].cy - 5, b[2].l - 4, b[2].cy - 5], g: [b[1].r + 2, b[1].cy + 5, b[2].l - 4, b[2].cy + 5] },
+        // 2 -> 3 (Top-Right downward to Middle-Right)
+        { c: [b[2].cx + 6, b[2].b + 2, b[3].cx + 6, b[3].t - 4], g: [b[2].cx - 6, b[2].b + 2, b[3].cx - 6, b[3].t - 4] },
+        // 3 -> 4 (Middle-Right downward to Bottom-Right)
+        { c: [b[3].cx + 6, b[3].b + 2, b[4].cx + 6, b[4].t - 4], g: [b[3].cx - 6, b[3].b + 2, b[4].cx - 6, b[4].t - 4] },
+        // 4 -> 5 (Bottom-Right leftward to Bottom-Center)
+        { c: [b[4].l - 2, b[4].cy + 5, b[5].r + 4, b[5].cy + 5], g: [b[4].l - 2, b[4].cy - 5, b[5].r + 4, b[5].cy - 5] },
+        // 5 -> 6 (Bottom-Center leftward to Bottom-Left)
+        { c: [b[5].l - 2, b[5].cy + 5, b[6].r + 4, b[6].cy + 5], g: [b[5].l - 2, b[5].cy - 5, b[6].r + 4, b[6].cy - 5] },
+        // 6 -> 7 (Bottom-Left upward to Middle-Left)
+        { c: [b[6].cx - 6, b[6].t - 2, b[7].cx - 6, b[7].b + 4], g: [b[6].cx + 6, b[6].t - 2, b[7].cx + 6, b[7].b + 4] },
+        // 7 -> 0 (LOOP CLOSURE: Middle-Left upward into Office Cash Desk!)
+        { c: [b[7].cx - 6, b[7].t - 2, b[0].cx - 6, b[0].b + 4], g: [b[7].cx + 6, b[7].t - 2, b[0].cx + 6, b[0].b + 4] }
+      ];
+
+      let html = `
+        <defs>
+          <marker id="arr-cash" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+            <path d="M0,0 L6,3 L0,6 Z" fill="var(--cash)" />
+          </marker>
+          <marker id="arr-goods" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+            <path d="M0,0 L6,3 L0,6 Z" fill="var(--goods)" />
+          </marker>
+          <marker id="arr-warn" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto">
+            <path d="M0,0 L5,2.5 L0,5 Z" fill="var(--warning)" />
+          </marker>
+        </defs>
+      `;
+
+      segs.forEach(s => {
+        html += `<line x1="${s.c[0]}" y1="${s.c[1]}" x2="${s.c[2]}" y2="${s.c[3]}" stroke="var(--cash)" stroke-width="2.3" stroke-opacity="${cashOp}" class="rail-anim" marker-end="url(#arr-cash)" />`;
+        html += `<line x1="${s.g[0]}" y1="${s.g[1]}" x2="${s.g[2]}" y2="${s.g[3]}" stroke="var(--goods)" stroke-width="2.1" stroke-opacity="${goodsOp}" class="rail-anim" marker-end="url(#arr-goods)" />`;
+      });
+
+      // Subtle feedback arcs (Довоз 6->5 & Supplier Delivery 1->2)
+      html += `<path d="M ${b[6].r - 12} ${b[6].t + 2} Q ${(b[6].r + b[5].l) / 2} ${b[6].t - 14}, ${b[5].l + 12} ${b[5].t + 2}" fill="none" stroke="var(--warning)" stroke-width="1.5" stroke-opacity="0.7" class="chord-line" marker-end="url(#arr-warn)" />`;
+
+      svg.innerHTML = html;
+    }
+
+    const GLOSSARY_TERMS = [
+      { term: 'Procurement', ru: 'Закупки / Снабжение', west: 'Official (Procure-to-Pay / P2P)', meaning: 'Buying stock from local PMR and Chișinău suppliers.' },
+      { term: 'Purchase Order (PO)', ru: 'Заказ поставщику (заявка)', west: 'Official', meaning: 'One separate order document per single supplier (1 supplier = 1 PO, local PMR & Chișinău), drafted via in-app PO Worksheet showing live stock & 0-stock items (G21).' },
+      { term: 'Purchasing Trip', ru: 'Закупочный рейс (заявка на рейс)', west: 'Buyer Pickup Manifest / Inbound Trip', meaning: 'Main procurement stream: bundles 1..N supplier POs with one driver, one multi-currency advance wallet, trip expenses, and one Trip Settlement (G10).' },
+      { term: 'Supplier Delivery', ru: 'Доставка поставщиком', west: 'Vendor Delivery / FOB Destination', meaning: 'Optional bypass where a supplier delivers straight to our warehouse, skipping driver trip steps straight to Goods Receipt & Cash/AP (G10).' },
+      { term: 'Progressive Lifecycle Document', ru: 'Единый документ со стадиями проведения', west: 'Single-Document State Progression', meaning: 'One business document transitions through stages (Plan → Fact/Receipt → Paid/Open AP; Advance → Expenses → Settlement) without extra child forms (G11/S1).' },
+      { term: 'Employee Reimbursement', ru: 'Возмещение перерасхода подотчётника', west: 'Out-of-Pocket Advance Overspend', meaning: 'Handled directly in the Purchasing Trip settlement footer when a driver spends personal cash above the issued advance (G11).' },
+      { term: 'Cash Advance (Employee Advance)', ru: 'Выдача под отчёт (счёт 71)', west: 'Official (Advances to Employees)', meaning: 'Physical cash handed from the office cash desk to a driver before a purchasing trip (e.g. $2,000).' },
+      { term: 'Trip Settlement', ru: 'Авансовый отчёт / Закрытие рейса', west: 'Expense Report / Route Settlement (DSD)', meaning: 'Driver returns from supplier trip and accounts for the cash advance: supplier slips + trip expenses + leftover cash returned to cash desk.' },
+      { term: 'Trip Expenses', ru: 'Командировочные расходы', west: 'Travel & Operating Expenses', meaning: 'Fixed-category expenses incurred during a purchasing trip (fuel, border/phytosanitary fees, meals, mobile).' },
+      { term: 'Goods Receipt (Receiving)', ru: 'Поступление товара (приёмка)', west: 'Official', meaning: 'Confirmed directly by Office from the supplier’s paper slip by default, or verified via optional Warehouse physical count (Plan vs. Fact, zero sums shown to Warehouse, G14).' },
+      { term: 'Receiving Hold / Quarantine', ru: 'Товар «На выяснении» / Карантин приёмки', west: 'Inspection / Quarantine Hold', meaning: 'Unplanned/wrong items (Plan = 0) set aside in the Hold Corner (0 sellable) until Office picks Accept to Stock or Return to Supplier (G14).' },
+      { term: 'Return to Supplier & Vendor Credit', ru: 'Возврат поставщику / Претензия по недовозу', west: 'Return to Vendor (RTV) / Vendor Credit', meaning: 'Tracks rejected wrong-SKU boxes for return pickup (G14) and paid short-shipped items promised for replacement next trip (SUPPLIER_CREDIT_CLAIM, G15).' },
+      { term: 'Base Stocking Unit & Pack Multiplier', ru: 'Базовая единица хранения и коэффициент упаковки', west: 'Base UoM & Case/Pack Conversion', meaning: 'Stores all stock, costs, and prices in one canonical base unit (e.g. bottle) while allowing box+piece input shortcuts (1 Pack = 6 bottles, G16).' },
+      { term: 'Gross Load Weight', ru: 'Вес брутто заказа и загрузки маршрута', west: 'Order / Route Gross Dispatch Weight', meaning: 'Optional Unit Gross Weight (kg) on Inner Products (G23) auto-totals each Sales Invoice’s weight and rolls up van load weight per Route Direction + Delivery Date (G8).' },
+      { term: 'External Supplier Catalog', ru: 'Номенклатура поставщиков (плоский каталог)', west: 'Vendor Item Catalog / Cross-Reference', meaning: 'Strictly flat catalog (zero categories) storing Romanian/vendor item names per supplier and matching them N → 1 to our clean Russian Inner Product Catalog (G19).' },
+      { term: 'Landed Cost', ru: 'Себестоимость (с доп. расходами / ТЗР)', west: 'Official', meaning: 'Raw Purchase Cost (immediately visible on receipt) + allocated LANDED_COST trip expenses (buying-trip gasoline + lump-sum border & phytosanitary fees, G13/G17).' },
+      { term: 'Batch Costing by PO (FIFO)', ru: 'Партионный учёт себестоимости (ФИФО по заказам)', west: 'FIFO Cost Layering / Lot Costing', meaning: 'Office sees exact remaining qty, Raw Cost, and USD Landed Cost per PO # under each product; sales & write-offs deduct oldest PO batches automatically (G17).' },
+      { term: 'Operating Expense (OPEX)', ru: 'Операционные расходы / Расходы периода', west: 'Official', meaning: 'Everyday running bills (rent, electricity, customer delivery fuel, route parking, lunches, mobile, internet, patents, wages, coded losses/samples, exchange spreads).' },
+      { term: 'Non-Operating / Owner Draw', ru: 'Внеоперационные выплаты / Вывод собственника', west: 'Official', meaning: 'CEO profit withdrawals or major vehicle/equipment buys deducted from Cash Desk without artificially lowering trade Operating Profit (G4/G13).' },
+      { term: 'Write-Off / Inventory Shrinkage', ru: 'Списание / Недостача / Проба на сертификацию', west: 'Official', meaning: 'Coded stock deductions (G7, including Phytosanitary samples CERTIFICATION_SAMPLE) booked to company operating expenses with zero worker payroll deduction.' },
+      { term: 'Physical Inventory Count', ru: 'Выборочный визуальный переучёт (Пн / Чт)', west: 'Cycle Count / Physical Inventory', meaning: 'Twice-weekly (Mon/Thu) selective visual recount by product group (Book vs. Fact) recording shortages, surpluses (RECOUNT_SURPLUS), found items, and пересорт in one doc (G18).' },
+      { term: 'Base Selling Price & Markup', ru: 'Базовая цена продажи и наценка (% / +PRB)', west: 'Official', meaning: 'One explicit round PRB selling price per item (G20, using % or fixed +PRB unit markups and bidirectional ±3% cost-change alerts, G6), plus employee sales at Raw Cost.' },
+      { term: 'Line & Header Invoice Discounts', ru: 'Построчная и общая скидка в накладной', west: 'Line-Item & Document Discounts', meaning: 'Keeps Base Selling Price visible on a single Sales Invoice while applying per-line % or PRB discounts (+ optional header rounding with No-Discount locks & inline Office margin, G22).' },
+      { term: 'Replacement-Cost Margin', ru: 'Маржа восстановительной (валютной) себестоимости', west: 'Replacement Cost / Hard-Currency Margin', meaning: 'Evaluates fixed PRB selling prices (PRB ÷ Commercial USD/PRB Rate, retiring 16.25) against USD PO-Batch Landed Cost (G20), flagging Price Review Queue on rate shifts or ±3% cost moves.' },
+      { term: 'Sales Invoice', ru: 'Расходная накладная', west: 'Official', meaning: 'Printed in 1 single copy (picked by Warehouse and left with client, G24); quantities stay editable until route reconciliation locks them (G1).' },
+      { term: 'Order Picking', ru: 'Сборка заказа / Комплектация', west: 'Official', meaning: 'Warehouse assembling truck loads by Route Direction + Scheduled Delivery Date (G8/G23); shortages split into Deduct & Close or Promised Back-Delivery (Довоз, G24).' },
+      { term: 'Back-Delivery / Backorder', ru: 'Довоз клиенту (К довозу)', west: 'Backorder / Follow-Up Delivery', meaning: 'When an item is short on today’s delivery, today’s invoice drops to physical delivered qty (client pays only for today) and 1 click queues a linked К довозу task for the next run (G24).' },
+      { term: 'Route Sheet', ru: 'Путевой / маршрутный бланк', west: 'DSD Route Manifest / Trip Sheet', meaning: 'Sheet where the driver logs each shop, cash collected (including old debt payments), breakage/refusals, and small on-route payouts like 5 PRB parking or wage advances (G24).' },
+      { term: 'Customer Payment & Debt Allocation', ru: 'Оплата клиента и разноска долга (ФИФО)', west: 'Customer Payment Application (FIFO)', meaning: 'Replaces paper Debtors’ Notebook: 1 Payment = 1 Client auto-allocates lump/partial cash (e.g. 900 PRB) across oldest Unpaid / Partially Paid invoices (G25).' },
+      { term: 'Reconciliation', ru: 'Сверка', west: 'Official', meaning: 'End-of-day check ensuring adjusted invoice totals = physical cash handed in (net of on-route payouts), then locking invoice quantities.' },
+      { term: 'Sales Return / Credit Memo', ru: 'Возврат от покупателя / Корректировка реализации', west: 'Official', meaning: 'Structured post-delivery adjustment returning undamaged goods to their source PO batch or booking damaged goods to TRANSIT_BREAKAGE (G2/G17).' },
+      { term: 'Accounts Receivable (AR) / Payable (AP)', ru: 'Дебиторская / Кредиторская задолженность', west: 'Official', meaning: 'Open balances owed by customers (AR, deferred credit) or owed to suppliers (AP, e.g. Unicum).' },
+      { term: 'Balance Offset / Netting', ru: 'Взаимозачёт', west: 'Official', meaning: 'Settling mutual AR and AP balances with a mixed Client-Supplier partner without exchanging physical cash both ways (G5).' },
+      { term: 'Functional / Base Currency', ru: 'Базовая / управленческая валюта учёта', west: 'Official (IAS 21)', meaning: 'USD is the main currency for inventory valuation, item costs, and P&L, while Transnistria operates in PRB and Moldova in MDL (G9).' },
+      { term: 'Multi-Currency Imprest Wallet', ru: 'Мультивалютная касса / Валютный подотчёт', west: 'Multi-Currency Cash / Advance', meaning: 'Office Cash Desk and Driver Advance hold separate USD, PRB, and MDL pockets simultaneously without mixing bills (G9).' },
+      { term: 'Currency Exchange & Spread', ru: 'Обмен валюты и курсовая разница (спред)', west: 'Currency Exchange / FX Conversion', meaning: 'Handles local dealer PRB ↔ USD (16.70) and single-rate Chișinău USD → MDL trip conversions ($1,800 @ 18.23), auto-posting any spread (G9).' },
+      { term: 'Opening Balances Entry', ru: 'Ввод начальных остатков', west: 'Opening Balance Cutover / Initialization', meaning: 'Modular manual in-app documents outside the daily loop, categorized by SHELF_STOCK, CASH_DESK, and PARTNER_DEBTS, locked on post with CEO-only unlock (G26).' },
+      { term: 'Opening Equity', ru: 'Начальный капитал / Баланс ввода остатков', west: 'Opening Balance Equity', meaning: 'Neutral balance-sheet equity offset for G26 Opening Balance documents so Day-1 stock, cash, and debts never distort operating P&L.' }
+    ];
+
+    function toggleDrawer(forceOpen) {
+      drawerOpen = forceOpen !== undefined ? forceOpen : !drawerOpen;
+      document.getElementById('drawer-body').classList.toggle('hidden', !drawerOpen);
+      document.getElementById('drawer-heading').textContent =
+        (drawerOpen ? '▾ ' : '▸ ') + 'Reference Guides: Default Expense Category Tree, G7 Loss Codes, 7-Staff Matrix & EN↔RU Glossary';
+      document.getElementById('drawer-cta').textContent = drawerOpen ? 'Collapse' : 'Expand';
+    }
+
+    function setDrawerTab(tab) {
+      const isExp = tab === 'expenses';
+      const isRoles = tab === 'roles';
+      const isGloss = tab === 'glossary';
+      document.getElementById('dview-expenses').classList.toggle('hidden', !isExp);
+      document.getElementById('dview-roles').classList.toggle('hidden', !isRoles);
+      document.getElementById('dview-glossary').classList.toggle('hidden', !isGloss);
+      document.getElementById('exp-folder-btns').classList.toggle('hidden', !isExp);
+      document.getElementById('dtab-expenses').classList.toggle('active', isExp);
+      document.getElementById('dtab-roles').classList.toggle('active', isRoles);
+      document.getElementById('dtab-glossary').classList.toggle('active', isGloss);
+      if (isGloss) renderGlossary();
+    }
+
+    function renderGlossary() {
+      const input = document.getElementById('glossary-search');
+      const q = (input ? input.value : '').trim().toLowerCase();
+      const filtered = q
+        ? GLOSSARY_TERMS.filter(g =>
+            g.term.toLowerCase().includes(q) ||
+            g.ru.toLowerCase().includes(q) ||
+            g.west.toLowerCase().includes(q) ||
+            g.meaning.toLowerCase().includes(q)
+          )
+        : GLOSSARY_TERMS;
+      document.getElementById('glossary-count').textContent =
+        `Showing ${filtered.length} of ${GLOSSARY_TERMS.length} terms`;
+      document.getElementById('glossary-table-body').innerHTML = filtered.map(g => `
+        <tr>
+          <td><strong>${g.term}</strong></td>
+          <td style="color:var(--primary); font-weight:600;">${g.ru}</td>
+          <td style="color:var(--muted);">${g.west}</td>
+          <td style="color:var(--muted);">${g.meaning}</td>
+        </tr>
+      `).join('');
+    }
+
+    function pickExpFolder(idx) {
+      expFolderIdx = idx;
+      document.getElementById('exp-folder-btns').innerHTML = EXPENSE_FOLDERS.map((f, i) =>
+        `<button class="chip-btn ${i === idx ? 'active' : ''}" onclick="pickExpFolder(${i})">${f.name}</button>`
+      ).join('');
+      document.getElementById('exp-table-body').innerHTML = EXPENSE_FOLDERS[idx].items.map(it => `
+        <tr>
+          <td><strong>${it.label}</strong></td>
+          <td style="font-family:monospace; color:var(--muted);">${it.code}</td>
+          <td><span class="badge" style="color:${it.behColor}; border:1px solid ${it.behColor}; margin:0;">${it.beh}</span></td>
+          <td style="color:var(--muted);">${it.help}</td>
+        </tr>
+      `).join('');
+    }
+
+    function openRefDrawer(tab, folderIdx) {
+      toggleDrawer(true);
+      setDrawerTab(tab);
+      if (folderIdx !== undefined) pickExpFolder(folderIdx);
+      document.getElementById('reference-drawer').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+      toggleTheme();
+    }
+    if (window.ResizeObserver) {
+      new ResizeObserver(() => drawLoopRails()).observe(document.getElementById('arena'));
+    }
+    window.addEventListener('resize', drawLoopRails);
+
+    pickExpFolder(0);
+    renderGlossary();
+    selectStation(0);
+  </script>
+</body>
+</html>

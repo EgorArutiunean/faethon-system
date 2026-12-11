@@ -232,6 +232,47 @@
     }
     .focus-chip:hover { border-color: var(--primary); color: var(--primary); }
 
+    /* Separate Non-Loop Day-1 Cutover Feeder (Opening Balances G26) */
+    .cutover-wrap {
+      display: flex; flex-direction: column; align-items: center;
+      margin-bottom: 10px;
+    }
+    .cutover-card {
+      width: 100%;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 11px 15px; border-radius: 13px;
+      border: 1.5px dashed var(--cyan); background: var(--card);
+      text-align: left; transition: transform .12s, border-color .15s, background .15s, opacity .15s;
+    }
+    .cutover-card:hover { background: var(--card-hover); transform: translateY(-1px); }
+    .cutover-card.active {
+      border-style: solid; border-color: var(--cyan);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--cyan) 28%, transparent);
+      background: var(--card-hover);
+    }
+    .cutover-card.dimmed { opacity: .28; }
+    .cutover-left { display: flex; flex-direction: column; gap: 2px; }
+    .cutover-kicker {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em;
+      color: var(--cyan);
+    }
+    .cutover-title { font-size: 14px; font-weight: 700; color: var(--fg); }
+    .cutover-ru { font-size: 11.5px; color: var(--muted); }
+    .cutover-cats { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .cutover-pill {
+      padding: 3px 8px; border-radius: 7px; font-size: 11px; font-weight: 600;
+      border: 1px dashed var(--border); background: var(--card-alt); color: var(--fg);
+    }
+    .cutover-connector {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+      gap: 12px; padding: 4px 10px 2px;
+      font-size: 11px; color: var(--muted);
+    }
+    .cutover-arrow {
+      color: var(--cyan); font-weight: 700;
+    }
+
     /* Collapsible Same-Page Reference Drawer (Expenses, G7 Losses & 7-Staff Matrix) */
     .ref-drawer {
       border-radius: 12px; border: 1px solid var(--border);
@@ -246,6 +287,17 @@
     .drawer-body { padding: 12px 14px 16px; border-top: 1px solid var(--border); }
     .drawer-body.hidden { display: none; }
     .table-wrap { overflow-x: auto; border-radius: 9px; border: 1px solid var(--border); margin-top: 10px; }
+    .glossary-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; margin-bottom: 8px;
+    }
+    .glossary-input {
+      flex: 1; min-width: 220px; max-width: 420px;
+      padding: 6px 11px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--card-alt); color: var(--fg);
+      font: inherit; font-size: 12px;
+    }
+    .glossary-input:focus { outline: none; border-color: var(--primary); }
     table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
     th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); }
     th { font-weight: 600; color: var(--muted); background: var(--card-alt); }
@@ -277,6 +329,7 @@
       <div class="lens-group">
         <button class="chip-btn" onclick="openRefDrawer('expenses', 0)">Expenses &amp; G7 Guide ↓</button>
         <button class="chip-btn" onclick="openRefDrawer('roles')">7-Staff Matrix ↓</button>
+        <button class="chip-btn" onclick="openRefDrawer('glossary')">Glossary (EN ↔ RU) ↓</button>
         <button class="chip-btn" id="theme-btn" onclick="toggleTheme()">Light Theme</button>
       </div>
     </div>
@@ -312,6 +365,19 @@
         <span><span class="leg-line" style="border-top:1.5px dashed var(--warning);"></span>Feedback / Bypass Chord</span>
       </div>
       <span>Clockwise Closed Loop: Reconciled Cash refills Office Cash Desk ↻</span>
+    </div>
+
+    <!-- SEPARATE NON-LOOP DAY-1 CUTOVER FEEDER (G26: ВВОД ОСТАТКОВ) -->
+    <div class="cutover-wrap">
+      <button id="st-cutover" class="cutover-card" onclick="selectStation('cutover')"></button>
+      <div class="cutover-connector">
+        <span class="cutover-arrow">↓ Day-1 Feeder into Closed Loop (Non-Loop • Zero P&amp;L Impact):</span>
+        <span>Cash Pockets → <strong>1. Office Cash Desk</strong></span>
+        <span>•</span>
+        <span>Opening Batches → <strong>3. Arrival &amp; 4. Shelf Stock</strong></span>
+        <span>•</span>
+        <span>Opening AR/AP → <strong>8. Reconcile &amp; FIFO Debt</strong></span>
+      </div>
     </div>
 
     <!-- CLOSED STADIUM LOOP ARENA -->
@@ -394,7 +460,7 @@
     <!-- SAME-PAGE COLLAPSIBLE REFERENCE DRAWER -->
     <div class="ref-drawer" id="reference-drawer">
       <button class="drawer-toggle" onclick="toggleDrawer()">
-        <span id="drawer-heading">▸ Reference Guides: Default Expense Category Tree, G7 Loss Codes &amp; 7-Staff Role Matrix</span>
+        <span id="drawer-heading">▸ Reference Guides: Default Expense Category Tree, G7 Loss Codes, 7-Staff Matrix &amp; EN↔RU Glossary</span>
         <span style="font-size:12px; color:var(--primary);" id="drawer-cta">Expand</span>
       </button>
       <div id="drawer-body" class="drawer-body hidden">
@@ -402,6 +468,7 @@
           <div class="lens-group">
             <button id="dtab-expenses" class="chip-btn active" onclick="setDrawerTab('expenses')">Expenses &amp; G7 Loss Guide (23 Codes)</button>
             <button id="dtab-roles" class="chip-btn" onclick="setDrawerTab('roles')">7-Staff Roles &amp; Price Visibility</button>
+            <button id="dtab-glossary" class="chip-btn" onclick="setDrawerTab('glossary')">Glossary EN ↔ RU (38 Terms)</button>
           </div>
           <div id="exp-folder-btns" class="lens-group"></div>
         </div>
@@ -438,6 +505,26 @@
             </table>
           </div>
         </div>
+
+        <div id="dview-glossary" class="hidden">
+          <div class="glossary-bar">
+            <input id="glossary-search" class="glossary-input" type="search" placeholder="Search English, Russian / 1C, or meaning..." oninput="renderGlossary()" />
+            <span id="glossary-count" style="font-size:11.5px; color:var(--muted);"></span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Term Used in Workflow</th>
+                  <th>Russian / 1C Equivalent</th>
+                  <th>Official Western / ERP Term</th>
+                  <th>Meaning in This Business</th>
+                </tr>
+              </thead>
+              <tbody id="glossary-table-body"></tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -450,6 +537,72 @@
       accountant: 'Accountant (1): Full cost + multi-currency cash visibility • Primary owner of Cash Advances, Trip Settlements, Route Recon & 1-Client FIFO Debt.',
       warehouse: 'Warehouse (2): Strict Price Mask — sees Quantities, Pack Multipliers & Weights (kg) ONLY (zero purchase costs or selling prices; zero payroll liability).',
       drivers: 'Drivers (2): Partial Price Mask — sees Client Selling Prices & Route Sheet Totals ONLY (zero purchase costs or company margins).'
+    };
+
+    const CUTOVER_STATION = {
+      id: 'cutover',
+      idx: -1,
+      color: 'var(--cyan)',
+      title: 'Day-1 Cutover: Opening Balances',
+      ru: 'Ввод начальных остатков при переходе (не входит в цикл)',
+      doc: 'Opening Balance Docs (G26)',
+      contours: ['goods', 'cash'],
+      roles: ['ceo', 'manager', 'accountant', 'warehouse'],
+      tag: 'Start Feeder ↓',
+      steps: [
+        {
+          id: 'ob1', num: '①', name: 'Shelf Stock (SHELF_STOCK)', ru: 'Остатки товара на складе',
+          contours: ['goods'], roles: ['ceo', 'manager', 'accountant', 'warehouse'],
+          owner: 'Office (Qty + Cost) • Warehouse (Counts only, zero prices)',
+          how: 'Category = SHELF_STOCK. Enter physical shelf Qty (using Box + Piece helper, G16) and Opening Unit Cost (in PRB or USD, converted at Commercial Rate G9). Creates an initial Opening Batch so FIFO (G17) and Stage 3 margins work immediately from Day 1 (G26).',
+          howRu: 'Категория SHELF_STOCK. Вводятся фактические остатки на полках (упаковки + штуки, G16) и начальная себестоимость (в ПМР или USD по курсу G9). Создаётся стартовая партия ФИФО (G17), чтобы маржа работала с первого дня (G26).',
+          fields: 'Doc Category = SHELF_STOCK, Cutover Date, Product, Qty (Base/Pack), Opening Unit Cost (PRB/USD → USD Batch).',
+          next: 'Seeds live shelf quantities and initial USD FIFO batches into Stations 3, 4 & 5.',
+          links: [{ label: 'Seeds: Arrival & PO Batches →', station: 2 }, { label: 'Seeds: Shelf Stock →', station: 3 }, { label: 'Seeds: Pricing Margin →', station: 4 }]
+        },
+        {
+          id: 'ob2', num: '②', name: 'Cash Desk (CASH_DESK)', ru: 'Остатки кассы и подотчёт',
+          contours: ['cash'], roles: ['ceo', 'accountant', 'manager'],
+          owner: 'Accountant / CEO (Full Cash Visibility)',
+          how: 'Category = CASH_DESK. Enter starting physical cash separately for each currency pocket (USD, PRB, MDL, G9), plus any cash currently held by a driver as an open Cash Advance (Под отчёт) on cutover morning (G26).',
+          howRu: 'Категория CASH_DESK. Вводятся стартовые наличные раздельно по каждому валютному карману кассы (USD, ПМР, MDL, G9), а также открытые суммы под отчётом у водителей на утро запуска (G26).',
+          fields: 'Doc Category = CASH_DESK, Cutover Date, USD Pocket, PRB Pocket, MDL Pocket, Open Driver Advances.',
+          next: 'Seeds Office Cash Desk pockets so outgoing trips and cash operations start with true balances.',
+          links: [{ label: 'Seeds: Office Cash Desk →', station: 0 }]
+        },
+        {
+          id: 'ob3', num: '③', name: 'Partner Debts (PARTNER_DEBTS)', ru: 'Начальные долги контрагентов',
+          contours: ['cash'], roles: ['ceo', 'accountant', 'manager'],
+          owner: 'Accountant / Manager / CEO',
+          how: 'Category = PARTNER_DEBTS. Enter separate Client Receivables (AR, from the paper Debtors’ Notebook) and Supplier Payables (AP, e.g. Unicum credit) as a simple lump sum per partner (optional extra dated rows if splitting an old balance). Auto-queued oldest-first for G25 FIFO payments (G26).',
+          howRu: 'Категория PARTNER_DEBTS. Вводятся раздельно долги клиентов (AR из тетрадки должников) и долги поставщикам (AP) одной общей суммой на партнёра (при желании несколькими строками с датами). Автоматически встают первыми в очередь ФИФО-оплат G25 (G26).',
+          fields: 'Doc Category = PARTNER_DEBTS, Cutover Date, Partner, Side (Client AR / Supplier AP), Amount, Optional Oldest Date/Note.',
+          next: 'Seeds Partners Directory & oldest-first FIFO debt queue in Station 8.',
+          links: [{ label: 'Seeds: Partners Directory →', station: 0 }, { label: 'Seeds: Reconcile & FIFO Debt →', station: 7 }]
+        }
+      ],
+      options: [
+        {
+          id: 'ob-opt-modular', label: 'Modular Multi-Doc Cutover (By Category / Aisle)',
+          contours: ['goods', 'cash'], roles: ['ceo', 'manager', 'accountant'],
+          owner: 'Shared Office (3)',
+          how: 'Office can post multiple Opening Balance documents in chunks (e.g. Cash Desk first, then Partner Debts, then Shelf Stock by group/aisle or next-day missed items) without blocking morning deliveries, and filter/sort them by Category (G26).',
+          howRu: 'Офис может проводить ввод остатков несколькими отдельными документами по частям (сначала касса, потом долги, затем склад по группам или найденные на следующий день позиции), не останавливая утренние отгрузки, с сортировкой по типу (G26).',
+          fields: 'Multiple Docs Allowed, Sort/Filter by Category (SHELF_STOCK | CASH_DESK | PARTNER_DEBTS).',
+          next: 'Keeps Day-1 migration calm and zero-downtime.',
+          links: [{ label: 'Shelf Stock & Recount →', station: 3 }]
+        },
+        {
+          id: 'ob-opt-equity', label: 'CEO-Only Unlock & Neutral Opening Equity (Zero P&L)',
+          contours: ['goods', 'cash'], roles: ['ceo', 'accountant'],
+          owner: 'CEO / Director (Unlock) • System (Opening Equity)',
+          how: 'Every Opening Balance document posts against neutral Opening Equity (Начальный капитал) — never creating fake revenue, purchases, or expenses in P&L. Documents lock on post; only CEO/Director can unlock/edit (audit-logged; stock cannot drop below units already sold, G26).',
+          howRu: 'Все документы ввода остатков корреспондируют с нейтральным счётом «Начальный капитал» — никакой искажённой выручки или расхода в P&L. После проведения документ блокируется; разблокировка только у директора с записью в аудит (G26).',
+          fields: 'Offset Account = Opening Equity, Locked on Post, CEO Unlock Only, Sold-Qty Guard.',
+          next: 'Keeps CEO P&L reports 100% accurate from Day 1.',
+          links: [{ label: 'CEO Category-Tree P&L →', station: 0 }]
+        }
+      ]
     };
 
     const LOOP_STATIONS = [
@@ -1147,7 +1300,38 @@
       return cOk && rOk;
     }
 
+    function getStation(idx) {
+      return idx === 'cutover' ? CUTOVER_STATION : LOOP_STATIONS[idx];
+    }
+
     function renderStations() {
+      // Render separate non-loop Day-1 Cutover Feeder card
+      const cutEl = document.getElementById('st-cutover');
+      if (cutEl) {
+        const isCutAct = activeStation === 'cutover';
+        const cutOk = matchesLens(CUTOVER_STATION);
+        cutEl.className = 'cutover-card' + (isCutAct ? ' active' : '') + (!cutOk ? ' dimmed' : '');
+        const cutDots = CUTOVER_STATION.contours.map(c =>
+          `<span class="c-dot" title="${c === 'cash' ? 'Cash Contour' : 'Goods Contour'}" style="background:${c === 'cash' ? 'var(--cash)' : 'var(--goods)'};"></span>`
+        ).join('');
+        cutEl.innerHTML = `
+          <div class="cutover-left">
+            <div class="cutover-kicker">
+              <span>START • NON-LOOP DAY-1 FEEDER (G26)</span>
+              <span class="contour-dots">${cutDots}</span>
+            </div>
+            <div class="cutover-title">${CUTOVER_STATION.title}</div>
+            <div class="cutover-ru">${CUTOVER_STATION.ru} • Modular multi-doc cutover, locked on post (CEO unlock)</div>
+          </div>
+          <div class="cutover-cats">
+            <span class="cutover-pill">① Shelf Stock</span>
+            <span class="cutover-pill">② Cash Desk</span>
+            <span class="cutover-pill">③ Partner Debts</span>
+            <strong style="color:var(--cyan); font-size:11.5px; margin-left:4px;">${CUTOVER_STATION.tag}</strong>
+          </div>
+        `;
+      }
+
       const arrows = ['→', '→', '↓', '↓', '←', '←', '↑', '⤴'];
       LOOP_STATIONS.forEach((st, i) => {
         const el = document.getElementById('st-' + i);
@@ -1180,7 +1364,7 @@
 
     function selectStation(idx, itemId) {
       activeStation = idx;
-      const st = LOOP_STATIONS[idx];
+      const st = getStation(idx);
       activeItemId = itemId || st.steps[0].id;
       renderStations();
       renderWorkbench();
@@ -1194,9 +1378,11 @@
     }
 
     function renderWorkbench() {
-      const st = LOOP_STATIONS[activeStation];
+      const st = getStation(activeStation);
       document.getElementById('oval-workbench').style.borderColor = st.color;
-      document.getElementById('wb-title').textContent = `${st.idx + 1}. ${st.title} (${st.ru})`;
+      document.getElementById('wb-title').textContent = st.idx >= 0
+        ? `${st.idx + 1}. ${st.title} (${st.ru})`
+        : `START (Non-Loop): ${st.title} (${st.ru})`;
       document.getElementById('wb-sub').textContent = 'Click any core step or dashed branch below to inspect its bilingual EN/RU rule';
       const docBadge = document.getElementById('wb-doc');
       docBadge.textContent = st.doc;
@@ -1209,7 +1395,7 @@
         return `<button class="step-pill ${isAct ? 'active' : ''} ${!ok ? 'dimmed' : ''}"
           style="${isAct ? 'border-color:' + st.color : ''}"
           onclick="selectItem('${sp.id}')">
-          <div class="sp-num" style="color:${st.color};">${sp.num} Core Step</div>
+          <div class="sp-num" style="color:${st.color};">${sp.num} ${st.idx >= 0 ? 'Core Step' : 'Opening Category'}</div>
           <div class="sp-name">${sp.name}</div>
           <div class="sp-ru">${sp.ru}</div>
         </button>`;
@@ -1226,7 +1412,7 @@
     }
 
     function renderInspector() {
-      const st = LOOP_STATIONS[activeStation];
+      const st = getStation(activeStation);
       const step = st.steps.find(s => s.id === activeItemId);
       const opt = st.options.find(o => o.id === activeItemId);
       const item = step || opt || st.steps[0];
@@ -1349,21 +1535,90 @@
       svg.innerHTML = html;
     }
 
+    const GLOSSARY_TERMS = [
+      { term: 'Procurement', ru: 'Закупки / Снабжение', west: 'Official (Procure-to-Pay / P2P)', meaning: 'Buying stock from local PMR and Chișinău suppliers.' },
+      { term: 'Purchase Order (PO)', ru: 'Заказ поставщику (заявка)', west: 'Official', meaning: 'One separate order document per single supplier (1 supplier = 1 PO, local PMR & Chișinău), drafted via in-app PO Worksheet showing live stock & 0-stock items (G21).' },
+      { term: 'Purchasing Trip', ru: 'Закупочный рейс (заявка на рейс)', west: 'Buyer Pickup Manifest / Inbound Trip', meaning: 'Main procurement stream: bundles 1..N supplier POs with one driver, one multi-currency advance wallet, trip expenses, and one Trip Settlement (G10).' },
+      { term: 'Supplier Delivery', ru: 'Доставка поставщиком', west: 'Vendor Delivery / FOB Destination', meaning: 'Optional bypass where a supplier delivers straight to our warehouse, skipping driver trip steps straight to Goods Receipt & Cash/AP (G10).' },
+      { term: 'Progressive Lifecycle Document', ru: 'Единый документ со стадиями проведения', west: 'Single-Document State Progression', meaning: 'One business document transitions through stages (Plan → Fact/Receipt → Paid/Open AP; Advance → Expenses → Settlement) without extra child forms (G11/S1).' },
+      { term: 'Employee Reimbursement', ru: 'Возмещение перерасхода подотчётника', west: 'Out-of-Pocket Advance Overspend', meaning: 'Handled directly in the Purchasing Trip settlement footer when a driver spends personal cash above the issued advance (G11).' },
+      { term: 'Cash Advance (Employee Advance)', ru: 'Выдача под отчёт (счёт 71)', west: 'Official (Advances to Employees)', meaning: 'Physical cash handed from the office cash desk to a driver before a purchasing trip (e.g. $2,000).' },
+      { term: 'Trip Settlement', ru: 'Авансовый отчёт / Закрытие рейса', west: 'Expense Report / Route Settlement (DSD)', meaning: 'Driver returns from supplier trip and accounts for the cash advance: supplier slips + trip expenses + leftover cash returned to cash desk.' },
+      { term: 'Trip Expenses', ru: 'Командировочные расходы', west: 'Travel & Operating Expenses', meaning: 'Fixed-category expenses incurred during a purchasing trip (fuel, border/phytosanitary fees, meals, mobile).' },
+      { term: 'Goods Receipt (Receiving)', ru: 'Поступление товара (приёмка)', west: 'Official', meaning: 'Confirmed directly by Office from the supplier’s paper slip by default, or verified via optional Warehouse physical count (Plan vs. Fact, zero sums shown to Warehouse, G14).' },
+      { term: 'Receiving Hold / Quarantine', ru: 'Товар «На выяснении» / Карантин приёмки', west: 'Inspection / Quarantine Hold', meaning: 'Unplanned/wrong items (Plan = 0) set aside in the Hold Corner (0 sellable) until Office picks Accept to Stock or Return to Supplier (G14).' },
+      { term: 'Return to Supplier & Vendor Credit', ru: 'Возврат поставщику / Претензия по недовозу', west: 'Return to Vendor (RTV) / Vendor Credit', meaning: 'Tracks rejected wrong-SKU boxes for return pickup (G14) and paid short-shipped items promised for replacement next trip (SUPPLIER_CREDIT_CLAIM, G15).' },
+      { term: 'Base Stocking Unit & Pack Multiplier', ru: 'Базовая единица хранения и коэффициент упаковки', west: 'Base UoM & Case/Pack Conversion', meaning: 'Stores all stock, costs, and prices in one canonical base unit (e.g. bottle) while allowing box+piece input shortcuts (1 Pack = 6 bottles, G16).' },
+      { term: 'Gross Load Weight', ru: 'Вес брутто заказа и загрузки маршрута', west: 'Order / Route Gross Dispatch Weight', meaning: 'Optional Unit Gross Weight (kg) on Inner Products (G23) auto-totals each Sales Invoice’s weight and rolls up van load weight per Route Direction + Delivery Date (G8).' },
+      { term: 'External Supplier Catalog', ru: 'Номенклатура поставщиков (плоский каталог)', west: 'Vendor Item Catalog / Cross-Reference', meaning: 'Strictly flat catalog (zero categories) storing Romanian/vendor item names per supplier and matching them N → 1 to our clean Russian Inner Product Catalog (G19).' },
+      { term: 'Landed Cost', ru: 'Себестоимость (с доп. расходами / ТЗР)', west: 'Official', meaning: 'Raw Purchase Cost (immediately visible on receipt) + allocated LANDED_COST trip expenses (buying-trip gasoline + lump-sum border & phytosanitary fees, G13/G17).' },
+      { term: 'Batch Costing by PO (FIFO)', ru: 'Партионный учёт себестоимости (ФИФО по заказам)', west: 'FIFO Cost Layering / Lot Costing', meaning: 'Office sees exact remaining qty, Raw Cost, and USD Landed Cost per PO # under each product; sales & write-offs deduct oldest PO batches automatically (G17).' },
+      { term: 'Operating Expense (OPEX)', ru: 'Операционные расходы / Расходы периода', west: 'Official', meaning: 'Everyday running bills (rent, electricity, customer delivery fuel, route parking, lunches, mobile, internet, patents, wages, coded losses/samples, exchange spreads).' },
+      { term: 'Non-Operating / Owner Draw', ru: 'Внеоперационные выплаты / Вывод собственника', west: 'Official', meaning: 'CEO profit withdrawals or major vehicle/equipment buys deducted from Cash Desk without artificially lowering trade Operating Profit (G4/G13).' },
+      { term: 'Write-Off / Inventory Shrinkage', ru: 'Списание / Недостача / Проба на сертификацию', west: 'Official', meaning: 'Coded stock deductions (G7, including Phytosanitary samples CERTIFICATION_SAMPLE) booked to company operating expenses with zero worker payroll deduction.' },
+      { term: 'Physical Inventory Count', ru: 'Выборочный визуальный переучёт (Пн / Чт)', west: 'Cycle Count / Physical Inventory', meaning: 'Twice-weekly (Mon/Thu) selective visual recount by product group (Book vs. Fact) recording shortages, surpluses (RECOUNT_SURPLUS), found items, and пересорт in one doc (G18).' },
+      { term: 'Base Selling Price & Markup', ru: 'Базовая цена продажи и наценка (% / +PRB)', west: 'Official', meaning: 'One explicit round PRB selling price per item (G20, using % or fixed +PRB unit markups and bidirectional ±3% cost-change alerts, G6), plus employee sales at Raw Cost.' },
+      { term: 'Line & Header Invoice Discounts', ru: 'Построчная и общая скидка в накладной', west: 'Line-Item & Document Discounts', meaning: 'Keeps Base Selling Price visible on a single Sales Invoice while applying per-line % or PRB discounts (+ optional header rounding with No-Discount locks & inline Office margin, G22).' },
+      { term: 'Replacement-Cost Margin', ru: 'Маржа восстановительной (валютной) себестоимости', west: 'Replacement Cost / Hard-Currency Margin', meaning: 'Evaluates fixed PRB selling prices (PRB ÷ Commercial USD/PRB Rate, retiring 16.25) against USD PO-Batch Landed Cost (G20), flagging Price Review Queue on rate shifts or ±3% cost moves.' },
+      { term: 'Sales Invoice', ru: 'Расходная накладная', west: 'Official', meaning: 'Printed in 1 single copy (picked by Warehouse and left with client, G24); quantities stay editable until route reconciliation locks them (G1).' },
+      { term: 'Order Picking', ru: 'Сборка заказа / Комплектация', west: 'Official', meaning: 'Warehouse assembling truck loads by Route Direction + Scheduled Delivery Date (G8/G23); shortages split into Deduct & Close or Promised Back-Delivery (Довоз, G24).' },
+      { term: 'Back-Delivery / Backorder', ru: 'Довоз клиенту (К довозу)', west: 'Backorder / Follow-Up Delivery', meaning: 'When an item is short on today’s delivery, today’s invoice drops to physical delivered qty (client pays only for today) and 1 click queues a linked К довозу task for the next run (G24).' },
+      { term: 'Route Sheet', ru: 'Путевой / маршрутный бланк', west: 'DSD Route Manifest / Trip Sheet', meaning: 'Sheet where the driver logs each shop, cash collected (including old debt payments), breakage/refusals, and small on-route payouts like 5 PRB parking or wage advances (G24).' },
+      { term: 'Customer Payment & Debt Allocation', ru: 'Оплата клиента и разноска долга (ФИФО)', west: 'Customer Payment Application (FIFO)', meaning: 'Replaces paper Debtors’ Notebook: 1 Payment = 1 Client auto-allocates lump/partial cash (e.g. 900 PRB) across oldest Unpaid / Partially Paid invoices (G25).' },
+      { term: 'Reconciliation', ru: 'Сверка', west: 'Official', meaning: 'End-of-day check ensuring adjusted invoice totals = physical cash handed in (net of on-route payouts), then locking invoice quantities.' },
+      { term: 'Sales Return / Credit Memo', ru: 'Возврат от покупателя / Корректировка реализации', west: 'Official', meaning: 'Structured post-delivery adjustment returning undamaged goods to their source PO batch or booking damaged goods to TRANSIT_BREAKAGE (G2/G17).' },
+      { term: 'Accounts Receivable (AR) / Payable (AP)', ru: 'Дебиторская / Кредиторская задолженность', west: 'Official', meaning: 'Open balances owed by customers (AR, deferred credit) or owed to suppliers (AP, e.g. Unicum).' },
+      { term: 'Balance Offset / Netting', ru: 'Взаимозачёт', west: 'Official', meaning: 'Settling mutual AR and AP balances with a mixed Client-Supplier partner without exchanging physical cash both ways (G5).' },
+      { term: 'Functional / Base Currency', ru: 'Базовая / управленческая валюта учёта', west: 'Official (IAS 21)', meaning: 'USD is the main currency for inventory valuation, item costs, and P&L, while Transnistria operates in PRB and Moldova in MDL (G9).' },
+      { term: 'Multi-Currency Imprest Wallet', ru: 'Мультивалютная касса / Валютный подотчёт', west: 'Multi-Currency Cash / Advance', meaning: 'Office Cash Desk and Driver Advance hold separate USD, PRB, and MDL pockets simultaneously without mixing bills (G9).' },
+      { term: 'Currency Exchange & Spread', ru: 'Обмен валюты и курсовая разница (спред)', west: 'Currency Exchange / FX Conversion', meaning: 'Handles local dealer PRB ↔ USD (16.70) and single-rate Chișinău USD → MDL trip conversions ($1,800 @ 18.23), auto-posting any spread (G9).' },
+      { term: 'Opening Balances Entry', ru: 'Ввод начальных остатков', west: 'Opening Balance Cutover / Initialization', meaning: 'Modular manual in-app documents outside the daily loop, categorized by SHELF_STOCK, CASH_DESK, and PARTNER_DEBTS, locked on post with CEO-only unlock (G26).' },
+      { term: 'Opening Equity', ru: 'Начальный капитал / Баланс ввода остатков', west: 'Opening Balance Equity', meaning: 'Neutral balance-sheet equity offset for G26 Opening Balance documents so Day-1 stock, cash, and debts never distort operating P&L.' }
+    ];
+
     function toggleDrawer(forceOpen) {
       drawerOpen = forceOpen !== undefined ? forceOpen : !drawerOpen;
       document.getElementById('drawer-body').classList.toggle('hidden', !drawerOpen);
       document.getElementById('drawer-heading').textContent =
-        (drawerOpen ? '▾ ' : '▸ ') + 'Reference Guides: Default Expense Category Tree, G7 Loss Codes & 7-Staff Role Matrix';
+        (drawerOpen ? '▾ ' : '▸ ') + 'Reference Guides: Default Expense Category Tree, G7 Loss Codes, 7-Staff Matrix & EN↔RU Glossary';
       document.getElementById('drawer-cta').textContent = drawerOpen ? 'Collapse' : 'Expand';
     }
 
     function setDrawerTab(tab) {
       const isExp = tab === 'expenses';
+      const isRoles = tab === 'roles';
+      const isGloss = tab === 'glossary';
       document.getElementById('dview-expenses').classList.toggle('hidden', !isExp);
-      document.getElementById('dview-roles').classList.toggle('hidden', isExp);
+      document.getElementById('dview-roles').classList.toggle('hidden', !isRoles);
+      document.getElementById('dview-glossary').classList.toggle('hidden', !isGloss);
       document.getElementById('exp-folder-btns').classList.toggle('hidden', !isExp);
       document.getElementById('dtab-expenses').classList.toggle('active', isExp);
-      document.getElementById('dtab-roles').classList.toggle('active', !isExp);
+      document.getElementById('dtab-roles').classList.toggle('active', isRoles);
+      document.getElementById('dtab-glossary').classList.toggle('active', isGloss);
+      if (isGloss) renderGlossary();
+    }
+
+    function renderGlossary() {
+      const input = document.getElementById('glossary-search');
+      const q = (input ? input.value : '').trim().toLowerCase();
+      const filtered = q
+        ? GLOSSARY_TERMS.filter(g =>
+            g.term.toLowerCase().includes(q) ||
+            g.ru.toLowerCase().includes(q) ||
+            g.west.toLowerCase().includes(q) ||
+            g.meaning.toLowerCase().includes(q)
+          )
+        : GLOSSARY_TERMS;
+      document.getElementById('glossary-count').textContent =
+        `Showing ${filtered.length} of ${GLOSSARY_TERMS.length} terms`;
+      document.getElementById('glossary-table-body').innerHTML = filtered.map(g => `
+        <tr>
+          <td><strong>${g.term}</strong></td>
+          <td style="color:var(--primary); font-weight:600;">${g.ru}</td>
+          <td style="color:var(--muted);">${g.west}</td>
+          <td style="color:var(--muted);">${g.meaning}</td>
+        </tr>
+      `).join('');
     }
 
     function pickExpFolder(idx) {
@@ -1397,6 +1652,7 @@
     window.addEventListener('resize', drawLoopRails);
 
     pickExpFolder(0);
+    renderGlossary();
     selectStation(0);
   </script>
 </body>

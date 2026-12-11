@@ -5,7 +5,7 @@
 > **Terminology Reference:** [glossary.md](./glossary.md)
 > **Interactive Mind Map (Standalone HTML):** [business-workflow-mindmap.html](./business-workflow-mindmap.html)
 > **Parallel Software / UX Requirements:** [implementation-principles.md](./implementation-principles.md)
-> **Last Updated:** 2026-12-06
+> **Last Updated:** 2026-12-10
 
 ---
 
@@ -23,6 +23,9 @@ The business operates as a single closed loop running on two parallel ledgers:
 5. **Picking & Route Delivery (*Сборка и развозка*):** **Single printed invoice copy** picked by Warehouse and left with the client (`G24`); shortages split into **Deduct & Close** vs. **Promised Back-Delivery (`Довоз` — client pays only for today's delivered qty)**; drivers log cash, breakage/refusals (`G2`), and small on-route cash payouts (`G24`) on the **Route Sheet (*Путевой бланк*)**.
 6. **Cash Desk & Reconciliation (*Касса и сверка*):** End-of-day route handover reconciles route sheet (net of on-route parking/advances), locks invoice quantities, and records **`1 Payment = 1 Client` with auto-FIFO multi-invoice & partial debt allocation (`G25`, retiring the paper Debtors' Notebook)**.
 
+### Day-1 Cutover Feeder (Non-Loop): Manual Opening Balances (*Ввод остатков*, `G26`)
+Sitting **outside** the recurring 6-stage loop as a starting feeder, modular **Opening Balance documents** (categorized by **`SHELF_STOCK`**, **`CASH_DESK`**, and **`PARTNER_DEBTS`**) seed initial shelf batches with `USD` cost (`Stage 2`/`3`), Office Cash Desk pockets & driver advances (`Stage 6`), and lump-sum client `AR` / supplier `AP` starting debts (`Stage 6` FIFO) against neutral **Opening Equity** (zero P&L distortion), locked on post with CEO-only unlock.
+
 ---
 
 ## 2. Organization Structure & Future Roles/Permissions (7 Staff)
@@ -39,7 +42,7 @@ The business operates as a single closed loop running on two parallel ledgers:
 
 ---
 
-## 3. Workflow Decision Log (`G1`–`G25`)
+## 3. Workflow Decision Log (`G1`–`G26`)
 
 | ID | Area | Status | Agreed Decision |
 | --- | --- | :---: | --- |
@@ -68,6 +71,7 @@ The business operates as a single closed loop running on two parallel ledgers:
 | **G23** | **Product Gross Weight & Route Load Weight Roll-Up (*Вес брутто товара, заказа и загрузки маршрута*)** | **DECIDED** | Retire manual summer truck-load weight math: store optional **`Unit Gross Weight (kg)` (*Вес брутто ед., кг*)** on the Inner Product Card (`G16`). Auto-calculate **Total Order Weight (`kg`)** in every Sales Invoice footer (so an overweight order can be split across two vans if needed) and roll up **Total Route Load Weight (`kg`)** grouped by **`Route Direction + Scheduled Delivery Date`** (`Today's City Run` vs. `Tomorrow's Regional Run`, `G8`). |
 | **G24** | **Single-Copy Delivery, Promised Back-Deliveries (`Довоз`) & On-Route Cash Payouts (*Один экземпляр накладной, довозы и мелкие расходы с маршрута*)** | **DECIDED** | **(1) Single Printed Copy:** Office prints **1 paper copy** of the Sales Invoice; Warehouse picks from it and Driver leaves that sole copy with the client, logging collections & deductions on the **Route Sheet (*Путевой бланк*)**. **(2) Picking / Delivery Shortages — Client Pays Today's Delivered Qty Only:** when an item is missing/forgotten during picking or refused on site, Office either **Deducts & Closes** (*Вычеркнуть*: reduces invoice qty & bill, unshipped units stay in/return to Warehouse Stock) OR marks **Promised Back-Delivery (*Довоз*)** — which **still reduces today's invoice `Delivered Qty` & bill to what physically arrived today** (client pays only for today's delivered goods; zero phantom shipped stock) and in 1 click creates a linked **Back-Delivery Task / Carry-Over Line (`К довозу`, `G8`)** auto-prompted on that client's next order/delivery (retiring sticky notes). **(3) On-Route Cash Payouts:** Route Reconciliation logs small cash expenses/advances paid out of collected route cash (e.g., `5 PRB` parking, worker wage advance) so `Client Cash Collected − On-Route Payouts = Net Cash Deposited`. |
 | **G25** | **`1 Payment = 1 Client` with Auto-FIFO Multi-Invoice & Partial Debt Allocation (*Оплата клиента: 1 документ = 1 клиент и ФИФО-разноска долга*)** | **DECIDED** | Retire the binary `0/1` paid flag and the paper *"Magic Debtors' Notebook"* (*волшебная тетрадка должников*): model every customer debt collection (from Route Reconciliation or Cash Desk) as **`1 Payment Document = 1 Client`**. Entering a lump or partial payment (e.g., `900 PRB` toward month-old debt) lists all open `Unpaid` and `Partially Paid` invoices for that client oldest-first and **auto-proposes `FIFO` allocation** (marking oldest covered invoices `Paid` and the boundary invoice `Partially Paid`, with manual override if settling a specific bill), immediately displaying remaining total client AR and open invoices. |
+| **G26** | **Manual Opening Balances Entry — Categorized Cutover Feeder (*Ввод остатков при переходе*)** | **DECIDED** | Provide a dedicated in-app **Opening Balances (*Ввод остатков*)** entry sitting **outside** the recurring business loop as a Day-1 cutover feeder (manual entry first; optional Excel import secondary). Allow **multiple modular Opening Balance documents** so cutover can happen in chunks without blocking morning sales, each tagged with an extensible **`Opening Type` category (`S3`)** for sorting and filtering: **(1) `SHELF_STOCK`** (Product + `Qty` with `Box + Piece` helper `G16` + `Opening Unit Cost` in `PRB`/`USD` → base `USD` `Opening Batch` for `G17` FIFO & `Stage 3` margins); **(2) `CASH_DESK`** (starting physical `USD`, `PRB`, `MDL` pockets `G9` + any open Driver Cash Advances *под отчёт*); **(3) `PARTNER_DEBTS`** (separate Client `AR` and Supplier `AP` `G5` entered as a simple lump sum per partner, with optional extra dated rows, auto-queued oldest-first in `G25` FIFO). All opening documents post against neutral **Opening Equity (*Начальный капитал*)** (zero P&L distortion), **lock on post**, and allow edits/reversals only via **CEO/Director unlock** (audit-logged; stock lines cannot drop below units already sold). |
 
 ---
 

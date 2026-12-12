@@ -151,3 +151,15 @@ Development Compose is `docker-compose.yml`. Staging and production on Coolify u
 `APP_ENV=production` refuses the demo auth secret, a secret shorter than 32 characters, access tokens over 60 minutes, non-JSON logs, and any CORS origin that is not `https://`. Keep those checks.
 
 Backup and restore behavior is covered by `scripts/smoke_backup_restore.py` and `backend/tests/test_backup_scripts.py`. Do not put a live dump, a checksum of customer data, or a production secret into the repo to make a check pass.
+
+## Local Windows workflow
+
+On Windows PowerShell, call `rtk` explicitly for supported commands such as
+`rtk git status` and `rtk rg <pattern>`; the installed Codex hook matches Bash
+commands and may not intercept PowerShell tool calls. Use ordinary PowerShell
+cmdlets directly, and re-run the underlying command when full output is needed.
+
+This checkout also has a local Trail context graph in `.trail/cache/`. Use
+`trail map`, `trail ask "<question>" --source`, `trail skeleton <file>`, and
+`trail callers <symbol>` to inspect it. Keep the graph refreshed after major
+changes with `trail build` and run `trail check` before committing.

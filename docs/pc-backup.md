@@ -4,26 +4,38 @@
 `C:\Users\Egor\Projects`; создан отдельный каталог
 `C:\Users\Egor\Projects\BuyModern-backups`. Другие проекты не изменялись.
 
-## Фактический статус на 2026-10-15
+## Фактический статус на 2026-10-16
 
 - [x] Путь выбран и папка создана.
-- [x] Доступны Windows OpenSSH client и PowerShell 7.
+- [x] Доступны Windows OpenSSH client и PowerShell 7.6.5 через bundled runtime Codex
+  (команда `pwsh` в системном PATH не найдена).
 - [x] Выполнен read-only SSH preflight с BatchMode и StrictHostKeyChecking.
 - [x] Выбранная папка закрыта ACL для текущего Windows-пользователя и SYSTEM.
 - [x] Создан отдельный Ed25519 ключ в `access/staging_readonly_ed25519`.
 - [x] Установлен portable Restic 0.19.1 в `tools/restic-0.19.1/restic.exe`.
 - [x] Подготовлены ограниченный серверный exporter и Windows pull-клиент.
-- [ ] ПК авторизован на сервере для чтения backup directory.
-- [ ] Подготовлен локальный зашифрованный repository и recovery password.
-- [ ] Пройден ручной цикл скачать → проверить SHA-256 → зашифровать → восстановить.
+- [x] ПК авторизован на сервере для чтения backup directory; ограничение проверено.
+- [x] Создан локальный зашифрованный Restic repository; recovery password введён
+  локально и подтверждён, в чат не передавался.
+- [x] Пользователь подтвердил независимое сохранение recovery password вне этого ПК;
+  сам пароль не передавался.
+- [x] Пройден ручной цикл скачать → проверить SHA-256 → зашифровать → расшифровать
+  и повторно проверить SHA-256: три дампа, три проверенных snapshot.
+- [x] Восстановить PC-копию в изолированный PostgreSQL: SHA-256 совпал,
+  `database_restored=true`, schema `0018_reconcile_model_schema`.
 - [ ] Настроено повторение при включённом ПК и обработка пропущенных запусков.
 
-Preflight `ssh root@78.46.186.197 true` вернул
-`Permission denied (publickey,password)`. Host key checking не отключалось,
-пароли и приватные ключи не запрашивались. Это отказ автоматического входа
-с существующими настройками; интерактивный пароль сервера не проверялся.
+Первоначальный preflight `ssh root@78.46.186.197 true` без отдельной identity
+вернул `Permission denied (publickey,password)`. После установки ограниченного
+ключа `list` через эту identity выдал три проверенные пары от 15 октября:
+`104128`, `112125`, `125133`; команда `true` отклонена серверным exporter
+с сообщением `Only list or get BASENAME is allowed` (exit 1). Проверка host key
+не отключалась; пароли и приватные ключи не запрашивались.
 Системный PATH не менялся: используется отдельный portable Restic в backup folder.
-Фактические дампы в новую папку пока не загружались.
+Первый реальный pull завершился 2026-10-15 13:14:06 UTC со статусом `success`:
+`available=3`, `encrypted=3`, `skipped=0`, `round_trip_verified=3`.
+Дампы не сохраняются в открытом виде после нормального завершения клиента.
+До первого pull фактические дампы в новую папку не загружались.
 
 Официальный release — [Restic v0.19.1](https://github.com/restic/restic/releases/tag/v0.19.1).
 Проверены GitHub asset digests и запись в `SHA256SUMS`:
@@ -89,18 +101,18 @@ ACL, затем удаляется, включая обычные ошибки. 
 
 ## Подключение и первый ручной цикл
 
-1. Настроить отдельный ключ для чтения staging backups. Не выдавать unattended
-   backup-задаче возможность выполнять произвольные root-команды; ограничить
-   доступ каталогом `/var/backups/buy-staging` и чтением завершённых копий.
-   Для серверной части потребуется действие оператора в Coolify terminal.
-2. До первого encrypted pull проверить `list` с отдельной identity, а также
-   отказ команды `true`. Не отключать host key checking; если ключ VPS неизвестен
-   или изменился, сверить fingerprint с доверенным терминалом оператора.
+1. [x] Отдельный ключ для чтения staging backups установлен оператором на VPS;
+   прежний `authorized_keys` сохранён в root-only rollback-каталоге.
+2. [x] `list` с отдельной identity успешен, `true` отклонён. Host key checking
+   включён; если ключ VPS изменится, сверить fingerprint с доверенным терминалом.
 3. Для хранения использовать Restic с переносимым recovery password. Пароль
    не короче 16 символов вводится локально и повторно подтверждается;
    независимая копия ключа хранится отдельно в password manager/recovery storage.
    DPAPI-only шифрование нельзя считать переносимым recovery после переустановки ПК.
-4. Первый запуск из локальной PowerShell 7 (не в терминале VPS):
+4. Первый запуск из локальной PowerShell 7 (не в терминале VPS) выполнен. На ПК
+   PowerShell 7.6.5 обнаружена по пути
+   `C:\Users\Egor\.cache\codex-runtimes\codex-primary-runtime\dependencies\native\powershell\pwsh.exe`;
+   это временный путь для ручного запуска, не для постоянного расписания.
 
 ~~~powershell
 & 'C:\Users\Egor\Buy\buy-modern\scripts\pull_staging_backup.ps1' `
@@ -111,7 +123,7 @@ ACL, затем удаляется, включая обычные ошибки. 
 ~~~
 
 Пароль вводится в скрытом локальном prompt, не в командной строке и не в чате.
-Сохранить независимую recovery-копию до ввода. Для существующего repository
+Независимая recovery-копия подтверждена пользователем. Для существующего repository
 `-InitializeRepository` убрать: скрипт не перезаписывает существующий каталог,
 даже если предыдущая инициализация была прервана. `-VerifyRoundTrip` расшифровывает
 dump обратно во временный файл и сверяет SHA-256, включая уже сохранённые
@@ -121,7 +133,29 @@ dump обратно во временный файл и сверяет SHA-256, 
 5. После encrypted pull отдельно восстановить расшифрованный dump в изолированный
    PostgreSQL без сети и общего staging volume; сверить schema revision, counts
    и контрольные суммы. Ранее выполненный серверный restore drill не доказывает
-   восстановимость ещё не полученной копии на ПК.
+   восстановимость новой зашифрованной копии на ПК.
+
+   `scripts/drill_pc_backup_restore.ps1` выполняет этот цикл на ПК: скрыто
+   запрашивает пароль, восстанавливает выбранный Restic snapshot в закрытый
+   временный каталог, сверяет SHA-256, создаёт одноразовый PostgreSQL 16 без сети
+   и с tmpfs, применяет существующий проверенный restore script, проверяет
+   ревизию и основные counts, останавливает контейнер и удаляет plaintext.
+   На ПК Docker Engine и pinned образ `postgres:16@sha256:71e27b...` проверены;
+   preflight одноразового контейнера прошёл. Реальный restore snapshot
+   `33f1634580bc35a538f1baa0ec9ff8643f658a3b7dee4b3e362f2a1d35745bcd`
+   выполнен 16 октября: `users=1`, `products=5`, `documents=0`, `payments=0`,
+   `stock_balances=0`, `cash_operations=2`. После завершения контейнер не найден,
+   временный каталог `.drill` пуст.
+   Для последнего snapshot (команда в локальной Windows PowerShell):
+
+~~~powershell
+& 'C:\Users\Egor\.cache\codex-runtimes\codex-primary-runtime\dependencies\native\powershell\pwsh.exe' -NoProfile -File 'C:\Users\Egor\Buy\buy-modern\scripts\drill_pc_backup_restore.ps1' -SnapshotId '33f1634580bc35a538f1baa0ec9ff8643f658a3b7dee4b3e362f2a1d35745bcd' -BackupName 'buy_modern_20261015-125133.dump' -ResticExe 'C:\Users\Egor\Projects\BuyModern-backups\tools\restic-0.19.1\restic.exe'
+~~~
+
+   Пароль вводится только в локальном скрытом prompt; скрипт не выводит дамп
+   или пароль. При сбое проверить предупреждение об очистке `.drill` и вручную
+   осмотреть только этот каталог. Для постоянного расписания bundled путь не
+   использовать.
 6. Только после ручного полного цикла настроить Windows Task Scheduler:
    ежедневная попытка при доступном ПК и catch-up после входа/пропущенного запуска.
    Серверные удаления не зеркалировать автоматически на ПК.
@@ -145,7 +179,9 @@ dump обратно во временный файл и сверяет SHA-256, 
   Добавлен Windows CI job `pc-backup-client` с проверенным pinned Restic;
   удалённый CI ещё не подтверждён. Actionlint — PASS.
 
-Эти проверки не означают, что реальные staging-данные уже скопированы на ПК.
+Помимо синтетических тестов, первый реальный encrypted pull и Restic round-trip
+трёх staging-дампов подтверждены выводом Windows-клиента. Один из этих snapshot
+также восстановлен в изолированный PostgreSQL с проверкой схемы и counts.
 
 ## Границы надёжности
 

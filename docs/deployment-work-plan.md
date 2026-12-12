@@ -80,25 +80,36 @@
   `C:\Users\Egor\Projects\BuyModern-backups`; отдельная папка создана.
 - [x] Подготовить ограниченную SSH-выдачу `list/get` и Windows-клиент encrypted
   pull; Linux regression `81 passed`, Windows `20 tests ... OK`, включая настоящий
-  Restic round-trip и проверку повторного запуска. Авторизация и рабочие данные
-  в эти тесты не входили. [Реализация и evidence](pc-backup.md).
-- [ ] Настроить зашифрованную копию на ПК и проверить её восстановление.
-  Non-interactive SSH preflight завершился `Permission denied (publickey,password)`;
-  отдельный ключ ПК подготовлен, но ещё не добавлен в read-only авторизацию VPS.
-  Portable Restic 0.19.1 установлен в выбранной папке; архив и manifest сверены
-  с официальными SHA-256. [План](pc-backup.md).
+  Restic round-trip и проверку повторного запуска. Эти тесты синтетические;
+  реальное SSH-подключение проверено отдельно. [Реализация и evidence](pc-backup.md).
+- [x] Установить ограниченный PC SSH-ключ на VPS и проверить права: оператор
+  подтвердил `Dedicated read-only staging backup key added`; с ПК `list` выдал
+  три завершённые пары, произвольная команда `true` отклонена exporter (exit 1).
+- [x] Выполнить первый encrypted pull на ПК: 2026-10-15 13:14 UTC клиент сообщил
+  `available=3`, `encrypted=3`, `round_trip_verified=3`; все три Restic snapshot
+  расшифрованы и сверены по SHA-256. [Evidence и ограничения](pc-backup.md).
+- [x] Пользователь подтвердил независимое хранение recovery password вне этого ПК;
+  пароль в чат не передавался.
+- [x] Восстановить PC-копию в изолированный PostgreSQL: snapshot `33f16345...`
+  прошёл SHA-256, `pg_restore`, schema `0018`, counts (1 user, 5 products,
+  0 documents/payments/stock balances, 2 cash operations). Контейнер без сети
+  с tmpfs удалён; временный `.drill` пуст. [Evidence](pc-backup.md).
+- [ ] Настроить повторный pull на ПК после ручного recovery drill; bundled
+  PowerShell 7 находится в кэше Codex и не годится как постоянный путь для задачи.
 - [ ] Выбрать канал уведомлений; проверить доставку тестового alert и recovery,
   контроль доступности, свободного диска/RAM и давности последнего backup.
 
-**Завтра, 16 октября — бизнес-проверки:** закупка/приход, продажа/оплата,
+**Сегодня, 16 октября — бизнес-проверки:** закупка/приход, продажа/оплата,
 возвраты, остатки, суммы и права пользователей. Отдельно выяснить происхождение
 аномального кассового итога staging. До их приёмки production GO
 не выдаётся. Этот порядок — план работ, а не автоматически запланированный запуск.
 
 Доступ к host пока через терминал оператора. Секреты не передавать в чат.
-Offsite destination выбран (ПК), но авторизация и первый encrypted pull ещё
-не завершены. Канал уведомлений требует выбора оператора; локальная копия
-на том же VPS не считается выполненным offsite backup.
+Offsite destination выбран (ПК), read-only авторизация и первый encrypted pull
+трёх дампов подтверждены. Независимое хранение recovery password подтверждено;
+PostgreSQL restore с PC-копии подтверждён, расписание ещё открыто.
+Канал уведомлений требует выбора
+оператора; локальная копия на том же VPS не считается offsite backup.
 
 ### Выполнено без терминала сервера (15 октября)
 
@@ -429,7 +440,9 @@ drill выполнены; полный авторизованный smoke, offsi
   реализованы и протестированы; остаётся установка/enable на production host.
 - [ ] **DR-08 / P1:** настроить шифрованную offsite-копию. Restic client-side
   encryption, validated dump selection, systemd step, metrics/alerts и тесты
-  реализованы; real repository, credentials, object lock и restore drill pending.
+  реализованы. Для staging выполнены real PC repository, restricted SSH и
+  изолированный restore drill; для production остаются постоянный offsite,
+  credentials, object lock и recovery policy.
 - [x] **DR-09 / P1:** добавлены метрики последней попытки/success timestamp и
   alerts на failed, stale >75 минут и missing metric; rules прошли `promtool`.
 - [x] **DR-10 / P0:** backup восстановлен в отдельную локальную БД; исходная БД

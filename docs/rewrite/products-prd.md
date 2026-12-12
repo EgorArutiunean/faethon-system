@@ -93,6 +93,7 @@ Deactivating a folder blocks new documents from using any item in its subtree.
 ### 7.1 `product_units` (item only)
 
 Specified in [product-units-prd.md](product-units-prd.md). That file is the single source of truth for `units` and `product_units`.
+Barcode associations and scan behavior are specified in [product-barcodes-prd.md](product-barcodes-prd.md).
 
 ### 7.2 `product_files` (item only, 1:many)
 
@@ -119,12 +120,11 @@ Specified in [product-units-prd.md](product-units-prd.md). That file is the sing
 1. Does a folder have a SKU? Recommendation: no.
 2. Is `(parent_id, name)` unique? Recommendation: yes, with `NULLS NOT DISTINCT` for roots.
 3. Open question moved to `product-units-prd.md`: volume computed or entered.
-4. Do we add `product_barcodes` (per packaging unit)?
-5. Do we add `created_by` and `updated_by`?
-6. Do we need `is_stocked` for services and other non-stock items?
-7. Is VAT or another tax a per-product setting?
-8. Does `supplier_products` need the supplier's own unit and conversion factor?
-9. Soft delete: is `is_active` enough, with physical delete blocked once an item is referenced?
+4. Do we add `created_by` and `updated_by`?
+5. Do we need `is_stocked` for services and other non-stock items?
+6. Is VAT or another tax a per-product setting?
+7. Does `supplier_products` need the supplier's own unit and conversion factor?
+8. Soft delete: is `is_active` enough, with physical delete blocked once an item is referenced?
 
 ## 10. Migration note
 

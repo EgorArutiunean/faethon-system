@@ -2,7 +2,8 @@
 
 Status: draft. Companion to [products-prd.md](products-prd.md). Scope: structure and database only (no UI).
 
-See the [product units data model diagram](images/product-units-data-model.png) for the entities, fields, relationships, and symbol legend.
+See the [product catalog data model diagram](images/product-catalog-barcodes-data-model.png) for the entities, fields, relationships, and symbol legend. The [earlier units-only diagram](images/product-units-data-model.png) is also available.
+Barcode associations and scan behavior are described in the [product barcodes PRD](product-barcodes-prd.md).
 
 ## 1. Goal
 
@@ -19,6 +20,7 @@ Let one item be counted, bought and sold in several units (piece, box, pallet) w
 erDiagram
     products ||--o{ product_units : has
     units ||--o{ product_units : "used by"
+    product_units ||--o{ product_barcodes : has
     products o|--o{ products : "parent of"
 
     products {
@@ -54,6 +56,16 @@ erDiagram
         text code UK
         text name UK
         text short_name UK
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    product_barcodes {
+        bigint id PK
+        bigint product_unit_id FK
+        text value
+        text identifier_type
+        text barcode_format "optional"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -145,8 +157,7 @@ Receiving 5 boxes of water stores 5 × 12 = 60 pieces. Converting back: 60 ÷ 12
 
 ## 8. Open questions
 
-1. Do barcodes attach to `product_units`?
-2. Does `supplier_products` need its own supplier unit and conversion factor, or does it reference a `product_units` row?
+1. Does `supplier_products` need its own supplier unit and conversion factor, or does it reference a `product_units` row?
 
 ## 9. Postponed
 

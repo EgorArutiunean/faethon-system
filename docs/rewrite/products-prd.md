@@ -28,6 +28,7 @@ Replace the Python `products` and `product_groups` tables with one hierarchical 
 | D9 | Database is PostgreSQL 16. |
 | D10 | Dimensions (weight, volume, length, width, height) belong to the packaging unit, not to the product. |
 | D11 | Files and supplier mappings are separate entities linked by `product_id`. |
+| D12 | Units follow a two-level model: global `units` directory and per-product `product_units`. See `product-units-prd.md`. |
 
 ## 4. Entity: `products`
 
@@ -89,18 +90,9 @@ Deactivating a folder blocks new documents from using any item in its subtree.
 
 ## 7. Related entities
 
-### 7.1 `product_units` (item only) — to be discussed separately
+### 7.1 `product_units` (item only)
 
-Draft only; the next discussion decides it.
-
-| Field | Notes |
-| --- | --- |
-| `id`, `product_id`, `unit_id` | `UNIQUE (product_id, unit_id)` |
-| `factor` | number of base units in this unit, greater than 0 |
-| `is_base` | exactly one per item (partial unique index); base row has `factor = 1` |
-| `weight`, `volume`, `length`, `width`, `height` | nullable, not negative, fixed measurement units |
-
-`units` stays as the directory (`name`, `short_name`, both unique).
+Specified in [product-units-prd.md](product-units-prd.md). That file is the single source of truth for `units` and `product_units`.
 
 ### 7.2 `product_files` (item only, 1:many)
 
@@ -112,7 +104,7 @@ Draft only; the next discussion decides it.
 
 - Incoming order lines reference `supplier_product_id`. A NULL `product_id` means the line is unmatched and waits for a link.
 - Several supplier products may point to one product. A supplier product maps to at most one product.
-- Open: supplier unit and factor.
+- Open: supplier unit and conversion factor.
 
 ## 8. Module boundaries (NestJS)
 
@@ -126,12 +118,12 @@ Draft only; the next discussion decides it.
 
 1. Does a folder have a SKU? Recommendation: no.
 2. Is `(parent_id, name)` unique? Recommendation: yes, with `NULLS NOT DISTINCT` for roots.
-3. Is `volume` computed from length × width × height, or entered by hand?
+3. Open question moved to `product-units-prd.md`: volume computed or entered.
 4. Do we add `product_barcodes` (per packaging unit)?
 5. Do we add `created_by` and `updated_by`?
 6. Do we need `is_stocked` for services and other non-stock items?
 7. Is VAT or another tax a per-product setting?
-8. Does `supplier_products` need the supplier's own unit and factor?
+8. Does `supplier_products` need the supplier's own unit and conversion factor?
 9. Soft delete: is `is_active` enough, with physical delete blocked once an item is referenced?
 
 ## 10. Migration note

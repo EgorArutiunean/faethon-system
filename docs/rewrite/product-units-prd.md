@@ -2,6 +2,8 @@
 
 Status: draft. Companion to [products-prd.md](products-prd.md). Scope: structure and database only (no UI).
 
+See the [product units data model diagram](images/product-units-data-model.png) for the entities, fields, relationships, and symbol legend.
+
 ## 1. Goal
 
 Let one item be counted, bought and sold in several units (piece, box, pallet) while stock is always stored in one base unit.
@@ -14,10 +16,53 @@ Let one item be counted, bought and sold in several units (piece, box, pallet) w
 | `product_units` | Per product | How one item uses a unit: conversion_factor, base flag, dimensions |
 
 ```mermaid
-flowchart LR
-    U[units: what a unit is] --> PU[product_units: how this product uses it]
-    P[products: item] --> PU
+erDiagram
+    products ||--o{ product_units : has
+    units ||--o{ product_units : "used by"
+    products o|--o{ products : "parent of"
+
+    products {
+        bigint id PK
+        text code UK
+        bigint parent_id FK "optional"
+        boolean is_folder
+        text sku UK "optional"
+        text name
+        text description "optional"
+        boolean is_active
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    product_units {
+        bigint id PK
+        bigint product_id FK
+        bigint unit_id FK
+        numeric_14_6 conversion_factor
+        boolean is_base
+        numeric_12_4 weight_kg "optional"
+        numeric_10_1 length_mm "optional"
+        numeric_10_1 width_mm "optional"
+        numeric_10_1 height_mm "optional"
+        numeric_14_9 volume_m3 "optional"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    units {
+        bigint id PK
+        text code UK
+        text name UK
+        text short_name UK
+        timestamptz created_at
+        timestamptz updated_at
+    }
 ```
+
+`PK` identifies a row, `FK` points to another row, and `UK` marks a unique value.
+The diagram permits zero product units because folders have none; every item has exactly
+one base unit and may have additional units. Numeric types use underscores in the diagram:
+for example, `numeric_14_6` means `numeric(14,6)`.
 
 ## 3. Decisions made
 

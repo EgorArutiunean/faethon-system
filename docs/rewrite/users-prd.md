@@ -20,7 +20,7 @@ postponed to a later version.
 | `email` | text | Required; stored lowercase and unique regardless of capitalization. Contact address and possible login. |
 | `email_verified_at` | timestamptz | Empty until the current email address is verified. |
 | `phone` | text | Optional contact number. |
-| `is_active` | boolean | Required. True means active. False means blocked. The registration default remains open. |
+| `is_active` | boolean | Required. Defaults to true on registration. False means an administrator has blocked the account. Sign-in also requires a verified email. |
 | `created_at` | timestamptz | Set on creation. |
 | `updated_at` | timestamptz | Set on creation and refreshed on update. |
 
@@ -232,9 +232,6 @@ Unblocking sets the flag to true and requires a fresh sign-in.
   no separate email. See the [audit log PRD](audit-log-prd.md).
 - Verify a new email address before replacing the existing address. Verification
   is separate from the user's `is_active` flag.
-- Linking an external account must verify control of the accounts. Do not merge
-  accounts based only on matching email addresses. Define verification, linking,
-  recovery and duplicate-account behavior before implementation.
 - To link Google to an existing email-and-password account, the user first signs
   in to that account, chooses **Link Google account** in account settings, then
   signs in to Google and confirms the link. Afterward either method signs in to
@@ -244,8 +241,8 @@ Unblocking sets the flag to true and requires a fresh sign-in.
 - A Google-only user can add email-and-password sign-in: sign in with Google,
   choose **Add a password** in account settings, verify control of the registered
   email address, and set a password. Either method can then be used to sign in.
-  Keep at least one usable sign-in method: for example, Google can be unlinked
-  after adding a password, but not while it is the only usable method.
+  The user can unlink Google from account settings. The server rejects the
+  request if the account lacks a usable email-and-password sign-in method.
 - Second-factor authentication is outside the first version. A later version
   may require an extra proof after the password or Google sign-in and before
   creating the session row.
@@ -275,8 +272,8 @@ roles. It grants only these actions on the user's own account:
 - View and update their own name and email.
 - Change their own password when they have a password sign-in method.
 - View their own usable sessions and end any of them.
-- Manage their own linked sign-in methods, subject to safe linking and recovery
-  rules that remain to be defined.
+- Add a password and link or unlink Google for their own account, subject to
+  the sign-in rules above.
 
 Only an administrator can block or unblock an account, and can view or end
 another user's sessions. Other roles cannot.
@@ -306,9 +303,8 @@ in when every device that holds a passkey is lost. A shared warehouse terminal
 keeps using a password or Google. The table shape and the registration details
 remain open until that later version.
 
-## Open questions
+## Account retention
 
-- Define safe link changes, and how to enforce the last usable sign-in method
-  rule. Settings details are tracked in the settings PRD.
-- Define the registration default for `is_active`, audit events for other
-  account changes, and account retention or deletion rules.
+Keep blocked accounts so past business actions still identify the person who
+performed them. Account deletion is postponed. See the
+[audit log PRD](audit-log-prd.md) for the account events recorded in the first version.

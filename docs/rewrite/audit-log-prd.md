@@ -42,7 +42,11 @@ deactivation, reactivation, posting, cancellation and deletion. Save the change
 and its audit entry together so they either both succeed or both roll back.
 Log only relevant business fields. Exclude credentials and tokens. A confirmed
 registration writes one notification that names the new account and includes
-no password. Other account security events and retention periods remain open. The settings PRD defers
+no password. Also record password changes and resets, confirmed email changes,
+Google links and unlinks, role changes, account blocks and unblocks, and sessions
+ended by an administrator. Successful and failed sign-ins and sessions ended by
+the account owner are outside the first version. Audit log retention periods
+remain open. The settings PRD defers
 settings change history.
 
 ```mermaid
